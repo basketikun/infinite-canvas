@@ -9,6 +9,8 @@ import { agentHistoryReady, confirmChatSubmission, useAgentChatStore, type Agent
 import { channelWrites, resolveModelRequestConfig, useConfigStore } from "@workbench/stores/use-config-store";
 import { callScriptsReady } from "@workbench/stores/use-call-script-store";
 import { createCanvasTools } from "@workbench/lib/agent/canvas-tools";
+import { applyInvokedSkills, resolveInvokedSkills, skillLabel } from "@workbench/lib/agent/skills";
+import { useAgentSkillStore } from "@workbench/stores/use-agent-skill-store";
 import { runModelCall } from "./model-plugin";
 import type { TextAgentResult } from "./text-agent";
 
@@ -16,15 +18,24 @@ const instructions = "你是无限画布助手。先用 canvas_get_state 读取�
 
 type AgentMessageOptions = { images?: AgentChatImage[]; compact?: boolean; submission?: ChatSubmission; signal?: AbortSignal; onSaved?: (state: "current" | "advanced" | "previous") => void; onSaveError?: (error: unknown) => void };
 
+function invokedSkillPayload(prompt: string) {
+    const skills = resolveInvokedSkills(prompt, useAgentSkillStore.getState().skills);
+    return {
+        skills: skills.map((skill) => ({ name: skill.name, displayName: skillLabel(skill) })),
+        modelText: applyInvokedSkills(prompt, skills),
+    };
+}
+
 export function createChatSubmission(projectId: string, prompt: string, images?: AgentChatImage[], reservedThread?: string, previous?: ChatSubmission): ChatSubmission {
     const selected = useAgentChatStore.getState().activeThreadIds[projectId];
+    const invoked = invokedSkillPayload(prompt);
     return {
-        projectId, selected, threadId: selected ?? reservedThread ?? nanoid(), item: { id: previous?.item.id ?? nanoid(), role: "user", text: prompt, images: images?.map((image) => ({ ...image })) },
+        projectId, selected, threadId: selected ?? reservedThread ?? nanoid(), item: { id: previous?.item.id ?? nanoid(), role: "user", text: prompt, images: images?.map((image) => ({ ...image })), skills: invoked.skills.length ? invoked.skills : undefined },
         previous: previous?.item, base: previous?.write?.before,
         message: { role: "user", content: images?.length ? [
-            { type: "text", text: formatChatImagePrompt(prompt, images) },
+            { type: "text", text: formatChatImagePrompt(invoked.modelText, images) },
             ...images.map((image) => ({ type: "file" as const, data: image.storageKey, mediaType: image.mimeType })),
-        ] : prompt },
+        ] : invoked.modelText },
     };
 }
 

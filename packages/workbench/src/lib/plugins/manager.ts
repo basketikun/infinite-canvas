@@ -3,7 +3,8 @@ import { plugins } from "@workbench/services/plugins/runtime";
 import { storage } from "@workbench/services/storage/runtime";
 import { usePluginStore } from "@workbench/stores/use-plugin-store";
 import { activatePlugin, deactivatePlugin, setPluginStatus } from "./runtime";
-import { developmentFilesBase } from "./client-files";
+import { bundledFilesBase, developmentFilesBase } from "./client-files";
+import { officialPluginEnabled } from "./official-node-plugins";
 import { APP_VERSION } from "@workbench/constant/env";
 
 const development = new Map<string, InstalledPlugin>();
@@ -25,6 +26,13 @@ const wanted = (record: InstalledPlugin) => record.enabled && !record.startupSki
 export async function readPluginAsset(record: InstalledPlugin, kind: "icon" | "readme") {
     const manifest = record.package.infiniteCanvas;
     if (record.assets?.[kind] !== undefined) return record.assets[kind]!;
+    if (record.bundled || (record.local && !import.meta.env?.DEV)) {
+        const url = bundledFilesBase(record) + manifest[kind]!.split("/").map(encodeURIComponent).join("/");
+        if (kind === "icon") return url;
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok || response.headers.get("content-type")?.includes("text/html")) throw new PluginError("PLUGIN_DOWNLOAD_FAILED");
+        return response.text();
+    }
     if (!record.local) return plugins.asset(manifest.id, record.package.version, kind, record.clientFiles?.generation);
     const url = developmentFilesBase(record, "catalog") + manifest[kind]!.split("/").map(encodeURIComponent).join("/");
     if (kind === "icon") return url;
@@ -36,6 +44,12 @@ export async function readPluginAsset(record: InstalledPlugin, kind: "icon" | "r
 export async function readPluginSource(record: InstalledPlugin, signal?: AbortSignal) {
     signal?.throwIfAborted();
     if (record.clientFiles && record.clientFiles.files.length > 1) return record;
+    if (record.bundled || (record.local && !import.meta.env?.DEV)) {
+        const url = bundledFilesBase(record) + record.package.infiniteCanvas.client.split("/").map(encodeURIComponent).join("/");
+        const response = await fetch(url, { cache: "no-store", signal });
+        if (!response.ok) throw new PluginError("PLUGIN_DOWNLOAD_FAILED");
+        return response.text();
+    }
     if (!record.local) return plugins.source(idOf(record), record.package.version, record.clientFiles?.generation);
     const url = developmentFilesBase(record, "source") + record.package.infiniteCanvas.client.split("/").map(encodeURIComponent).join("/");
     const response = await fetch(url, { cache: "no-store", signal });
@@ -117,21 +131,19 @@ export function ensurePluginsLoaded() {
     return startup ??= (async () => {
         const config = await plugins.config();
         recovery = recovery || config.skipThirdPartyPlugins === true;
-        if (import.meta.env?.DEV) {
-            try {
-                const response = await fetch(`${import.meta.env.BASE_URL}plugins/index.json`, { cache: "no-store" });
-                if (response.ok && response.headers.get("content-type")?.includes("json")) {
-                    const packages: Parameters<typeof developmentPackage>[0][] = await response.json();
-                    const enabled = await storage.pluginData("plugin-manager").getItem<Record<string, boolean>>("development");
-                    for (const value of packages) {
-                        try {
-                            const pkg = developmentPackage(value), id = pkg.package.infiniteCanvas.id;
-                            development.set(id, { ...pkg, registry: "", local: true, enabled: enabled?.[id] === true, installedAt: "" });
-                        } catch (error) { console.error("[plugins] invalid development plugin", error); }
-                    }
+        try {
+            const response = await fetch(`${import.meta.env.BASE_URL}plugins/index.json`, { cache: "no-store" });
+            if (response.ok && response.headers.get("content-type")?.includes("json")) {
+                const packages: Parameters<typeof developmentPackage>[0][] = await response.json();
+                const enabled = await storage.pluginData("plugin-manager").getItem<Record<string, boolean>>("development");
+                for (const value of packages) {
+                    try {
+                        const pkg = developmentPackage(value), id = pkg.package.infiniteCanvas.id;
+                        development.set(id, { ...pkg, registry: "", local: Boolean(import.meta.env?.DEV), bundled: true, enabled: officialPluginEnabled(id, enabled), installedAt: "" });
+                    } catch (error) { console.error("[plugins] invalid bundled plugin", error); }
                 }
-            } catch (error) { console.error("[plugins] development discovery failed", error); }
-        }
+            }
+        } catch (error) { console.error("[plugins] bundled plugin discovery failed", error); }
         await refreshPlugins();
     })().catch((error) => { startup = undefined; throw error; });
 }
@@ -170,7 +182,7 @@ export async function installPluginPackage(bytes: Uint8Array, signal?: AbortSign
 export async function setPluginEnabled(record: InstalledPlugin, enabled: boolean) {
     const id = idOf(record);
     resumed.add(id);
-    if (record.local) {
+    if (record.local || record.bundled) {
         const save = preferences.then(async () => {
             const collection = storage.pluginData("plugin-manager");
             await collection.setItem("development", { ...await collection.getItem<Record<string, boolean>>("development"), [id]: enabled });
