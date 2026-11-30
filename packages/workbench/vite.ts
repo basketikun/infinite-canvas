@@ -15,7 +15,7 @@ const workbenchDir = dirname(fileURLToPath(import.meta.url));
 const localVersion = readFileSync(resolve(workbenchDir, "../../VERSION"), "utf8").trim() || "dev";
 const localChangelog = readFileSync(resolve(workbenchDir, "../../CHANGELOG.md"), "utf8");
 
-// 开发模式从包清单发现预构建客户端；生产安装只使用 npm 软件源。
+// 开发模式由中间件汇总 public/plugins/*/development.json；生产构建会写入静态 plugins/index.json，供网页工作台预装官方节点插件。
 function localPluginsManifest(): Plugin {
     const pluginsDir = resolve(workbenchDir, "public/plugins");
     return {

@@ -87,6 +87,8 @@ export type InstalledPlugin = {
     enabled: boolean;
     installedAt: string;
     local?: boolean;
+    /** 随工作台一起打包的官方插件，从静态目录加载，默认启用。 */
+    bundled?: boolean;
     clientFiles?: PluginClientFiles;
     /** 通过本地插件包安装，没有可继续更新的软件源。 */
     uploaded?: boolean;

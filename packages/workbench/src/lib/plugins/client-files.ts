@@ -64,10 +64,16 @@ export function developmentFilesBase(record: InstalledPlugin, instance: string) 
     return `${import.meta.env?.BASE_URL ?? "/"}__plugin_dev__/${encodeURIComponent(record.package.infiniteCanvas.id)}/${encodeURIComponent(record.clientFiles!.generation)}/${instance}/`;
 }
 
+/** 生产环境把官方插件作为静态文件放在 /plugins/<id>/<generation>/。 */
+export function bundledFilesBase(record: InstalledPlugin) {
+    return `${import.meta.env?.BASE_URL ?? "/"}plugins/${encodeURIComponent(record.package.infiniteCanvas.id)}/${encodeURIComponent(record.clientFiles!.generation)}/`;
+}
+
 export async function openClientFiles(record: InstalledPlugin, scope: PluginScope) {
     const instance = crypto.randomUUID();
     let base: string;
-    if (record.local) base = developmentFilesBase(record, instance);
+    if (record.local && import.meta.env?.DEV) base = developmentFilesBase(record, instance);
+    else if (record.bundled || record.local) base = bundledFilesBase(record);
     else if (plugins.clientBase) base = plugins.clientBase(record, instance);
     else {
         const app = new URL(import.meta.env.BASE_URL, location.origin);

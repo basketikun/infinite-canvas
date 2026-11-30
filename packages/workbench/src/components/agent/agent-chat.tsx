@@ -1,10 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMatch } from "react-router-dom";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { PluginError } from "@infinite-canvas/shared/plugins";
 import { nanoid } from "nanoid";
 import { Textarea } from "@infinite-canvas/plugin-sdk/ui/textarea";
-import { ArrowDownLeft, ArrowUp, ArrowUpRight, ChartPie, Gauge, ImagePlus, Square } from "lucide-react";
+import { ArrowDownLeft, ArrowUp, ArrowUpRight, ChartPie, Gauge, ImagePlus, Sparkles, Square } from "lucide-react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@workbench/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@workbench/components/ai-elements/message";
 import { Shimmer } from "@workbench/components/ai-elements/shimmer";
@@ -18,8 +18,12 @@ import { findGroupModel, useConfigStore } from "@workbench/stores/use-config-sto
 import { useAgentStore } from "@workbench/stores/use-agent-store";
 import { holdChatDraft, useAgentChatStore, type ChatSubmission } from "@workbench/stores/use-agent-chat-store";
 import { createChatSubmission, sendAgentMessage } from "@workbench/services/api/agent-chat";
+import { appendSkillMention, insertSkillMention, slashCommandAt, type ManagedSkill } from "@workbench/lib/agent/skills";
+import { useSkillText } from "@workbench/lib/agent/skill-i18n";
+import { useAgentSkillStore } from "@workbench/stores/use-agent-skill-store";
 import { AgentChatSettings } from "./agent-chat-settings";
 import { AgentChatImages } from "./agent-chat-images";
+import { AgentSkillPicker, skillPickerMatches } from "./agent-skill-picker";
 import { useAgentImages } from "./use-agent-images";
 import "./agent-chat.css";
 
@@ -52,6 +56,13 @@ export function AgentChat() {
     const fileRef = useRef<HTMLInputElement>(null);
     const activeImagePreview = useRef<(() => void) | null>(null);
     const [prompt, setPrompt] = useState("");
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+    const tSkill = useSkillText();
+    const skills = useAgentSkillStore((state) => state.skills);
+    const pendingInsert = useAgentSkillStore((state) => state.pendingInsert);
+    const [slash, setSlash] = useState<{ start: number; query: string } | null>(null);
+    const [slashIndex, setSlashIndex] = useState(0);
+    const slashMatches = slash ? skillPickerMatches(skills, slash.query) : [];
     const pending = useRef<ChatSubmission | undefined>(undefined);
     const [notice, setNotice] = useState<{ threadId?: string; text: string }>();
     const saveError = notice?.threadId === draftThread ? notice?.text : undefined;
@@ -77,7 +88,23 @@ export function AgentChat() {
         pending.current = undefined;
         setNotice((current) => current?.threadId === draftThread ? current : undefined);
         setPrompt("");
+        setSlash(null);
     }, [projectId, draftThread]);
+
+    useEffect(() => {
+        const store = useAgentSkillStore.getState();
+        if (!store.loaded && !store.loading) void store.loadSkills();
+    }, []);
+
+    useEffect(() => {
+        if (!pendingInsert) return;
+        const name = useAgentSkillStore.getState().consumeInsert();
+        if (!name) return;
+        const skill = useAgentSkillStore.getState().skills.find((item) => item.name === name);
+        setPrompt((current) => skill ? appendSkillMention(current, skill) : current);
+        setSlash(null);
+        requestAnimationFrame(() => inputRef.current?.focus());
+    }, [pendingInsert]);
 
     const send = () => {
         const history = useAgentChatStore.getState();
@@ -89,6 +116,7 @@ export function AgentChat() {
         const submission = unchanged ? previous : createChatSubmission(projectId, prompt, images, draftThread, previous);
         pending.current = submission;
         setNotice(undefined);
+        setSlash(null);
         void sendAgentMessage(projectId, prompt, { images, submission, signal: batch.signal, onSaved(state) {
             if (batch.signal.aborted || pending.current !== submission) return;
             pending.current = undefined;
@@ -108,6 +136,51 @@ export function AgentChat() {
         } });
     };
 
+    const applySkill = (skill: ManagedSkill) => {
+        const cursor = inputRef.current?.selectionStart ?? prompt.length;
+        const next = insertSkillMention(prompt, cursor, skill);
+        setPrompt(next.text);
+        setSlash(null);
+        requestAnimationFrame(() => {
+            const element = inputRef.current;
+            if (!element) return;
+            element.focus();
+            element.setSelectionRange(next.cursor, next.cursor);
+        });
+    };
+
+    const onPromptKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+        if (slash) {
+            if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setSlashIndex((index) => slashMatches.length ? (index + 1) % slashMatches.length : 0);
+                return;
+            }
+            if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setSlashIndex((index) => slashMatches.length ? (index - 1 + slashMatches.length) % slashMatches.length : 0);
+                return;
+            }
+            if (event.key === "Escape") {
+                event.preventDefault();
+                setSlash(null);
+                return;
+            }
+            if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && !event.nativeEvent.isComposing) {
+                const skill = slashMatches[slashIndex];
+                if (skill) {
+                    event.preventDefault();
+                    applySkill(skill);
+                    return;
+                }
+            }
+        }
+        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            send();
+        }
+    };
+
     return (
         <>
             {!items?.length ? (
@@ -125,6 +198,15 @@ export function AgentChat() {
                         </Tool>
                     ) : item.role === "user" ? (
                         <Message key={item.id} from="user" className="max-w-[85%]">
+                            {item.skills?.length ? (
+                                <div className="mb-1 flex flex-wrap gap-1">
+                                    {item.skills.map((skill) => (
+                                        <span key={skill.name} className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs" style={{ borderColor: theme.node.stroke, color: theme.node.muted }}>
+                                            <Sparkles className="size-3" />{tSkill("invoked")} {skill.displayName || skill.name}
+                                        </span>
+                                    ))}
+                                </div>
+                            ) : null}
                             {item.images?.length ? <AgentChatImages key={`${projectId}:${threadId}`} images={item.images} activePreview={activeImagePreview} /> : null}
                             {item.text ? <MessageContent className="whitespace-pre-wrap break-words leading-7">{item.text}</MessageContent> : null}
                         </Message>
@@ -166,9 +248,16 @@ export function AgentChat() {
                 {imageError || adding ? <p role="status" className="mb-2 text-xs" style={{ color: theme.node.muted }}>{adding ? "正在添加图片…" : imageError}</p> : null}
                 <div className="rounded-2xl border px-3 pb-2 pt-2" style={{ borderColor: theme.node.stroke }} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.stopPropagation(); } }} onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); event.stopPropagation(); void addImages(Array.from(event.dataTransfer.files)); } }} onPaste={(event) => { const files = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/")); if (files.length) { event.preventDefault(); event.stopPropagation(); void addImages(files); } }}>
                     {images.length ? <AgentChatImages key={`${projectId}:${threadId}`} images={images} activePreview={activeImagePreview} onRemove={removeImage} removeDisabled={saving} /> : null}
-                    <Textarea className="agent-chat-input" rows={3} readOnly={threadLocked || saving} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="告诉我你想做什么…" aria-label="聊天内容" onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
-                    }} />
+                    <div className="relative">
+                        {slash ? <AgentSkillPicker query={slash.query} skills={skills} activeIndex={slashIndex} theme={theme} onHover={setSlashIndex} onSelect={applySkill} /> : null}
+                        <Textarea ref={inputRef} className="agent-chat-input" rows={3} readOnly={threadLocked || saving} value={prompt} placeholder={tSkill("placeholder")} aria-label="聊天内容" onChange={(event) => {
+                            const value = event.target.value;
+                            setPrompt(value);
+                            const command = slashCommandAt(value, event.target.selectionStart ?? value.length);
+                            setSlash(command);
+                            setSlashIndex(0);
+                        }} onKeyDown={onPromptKeyDown} />
+                    </div>
                     <div className="mt-2 flex items-center gap-2">
                         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(event) => { void addImages(Array.from(event.target.files!)); event.target.value = ""; }} />
                         <Button type="button" variant="ghost" size="icon-sm" className="agent-panel-action" aria-label="添加参考图" title="添加参考图，也可粘贴或拖入" disabled={busy || threadLocked || adding || !ready || storageError} onClick={() => fileRef.current?.click()}><ImagePlus className="size-4" /></Button>
