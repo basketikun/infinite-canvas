@@ -1,6 +1,8 @@
 import type { CallScript } from "@infinite-canvas/shared/models";
 import { createCallScriptSource } from "./template.js";
 
+export const geminiImageRatios = ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"];
+
 export const geminiScripts: CallScript[] = [
     {
         id: "gemini-image",
@@ -25,7 +27,7 @@ const parts = [
     )),
 ];
 const { count, ratio, resolution, size } = options;
-const supportedRatios = ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"];
+const supportedRatios = [${geminiImageRatios.map((item) => JSON.stringify(item)).join(", ")}];
 let aspectRatio;
 if (ratio) {
     const [width, height] = ratio.split(":").map(Number);

@@ -1,9 +1,9 @@
-import { FileText, FolderPlus, Group, Image as ImageIcon, Minus, Music2, Plus, Video } from "lucide-react";
+import { FileText, FolderPlus, Group, Image as ImageIcon, Minus, Music2, Plus, Settings2, Video } from "lucide-react";
 
 import { NODE_SPECS } from "@infinite-canvas/shared/canvas/schema/node-specs";
 import { registerNodeDefinitions } from "@workbench/lib/canvas/node-registry";
 import { CanvasNodeType } from "@infinite-canvas/shared/canvas/schema/canvas";
-import type { CanvasNodeDefinition, CanvasNodeResource, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
+import type { CanvasNodeContentProps, CanvasNodeDefinition, CanvasNodeResource, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
 import { canvasApply, nodeResources, nodeTools } from "@infinite-canvas/plugin-sdk/builtin";
 import { hostActions, runNodeCommand } from "@workbench/lib/canvas/host-actions";
 import { builtinPlugin } from "@workbench/lib/plugins/registry";
@@ -15,6 +15,7 @@ import { registerBuiltinImageTools } from "./builtin-image-tools";
 import { registerBuiltinMediaTools } from "./builtin-media-tools";
 import { registerBuiltinNodeTools } from "./builtin-node-tools";
 import { hasNodeMedia } from "@workbench/lib/media-source";
+import { imageSizeLabel } from "@workbench/components/image-settings-panel";
 
 const iconClass = "size-4";
 
@@ -29,11 +30,32 @@ const BUILTIN_DEFINITIONS: CanvasNodeDefinition[] = ([
     return { ...def, title: spec.title, defaultSize: { width: spec.width, height: spec.height }, defaultMetadata: spec.metadata };
 });
 
+const configNode: CanvasNodeDefinition = {
+    type: "config",
+    title: "生成配置",
+    description: "设置图片模型、比例、质量和张数",
+    icon: <Settings2 className={iconClass} />,
+    defaultSize: { width: 312, height: 180 },
+    defaultMetadata: { generationMode: "image", count: 1, status: "idle" },
+    useBuiltinPanel: { mode: "image" },
+    autoOpenPanel: true,
+    minimapColor: "#60a5fa",
+    Content: ({ ctx }: CanvasNodeContentProps) => {
+        const metadata = ctx.node.metadata;
+        const model = metadata?.model?.split("::").at(-1) || "默认模型";
+        return <div className="flex h-full min-w-0 flex-col justify-center gap-1.5 px-4" style={{ color: ctx.theme.node.text }}>
+            <div className="flex min-w-0 items-center gap-2"><Settings2 className="size-4 shrink-0" /><span className="truncate text-sm font-medium">{ctx.node.title || "生成配置"}</span></div>
+            <div className="truncate text-xs" style={{ color: ctx.theme.node.muted }} title={model}>{model}</div>
+            <div className="truncate text-xs" style={{ color: ctx.theme.node.muted }}>{imageSizeLabel(metadata?.size || "auto")} · {metadata?.count || 1} 张</div>
+        </div>;
+    },
+};
+
 let registered = false;
 export function registerBuiltinNodes() {
     if (registered) return;
     registered = true;
-    registerNodeDefinitions(BUILTIN_DEFINITIONS);
+    registerNodeDefinitions([...BUILTIN_DEFINITIONS, configNode]);
     registerBuiltinImageTools();
     registerBuiltinMediaTools();
     registerBuiltinNodeTools();

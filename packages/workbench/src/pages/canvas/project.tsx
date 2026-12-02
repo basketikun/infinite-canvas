@@ -52,7 +52,7 @@ import { useNodeInfo } from "@workbench/pages/canvas/hooks/use-node-info";
 import { useCanvasClearConfirmation } from "@workbench/pages/canvas/hooks/use-canvas-clear-confirmation";
 import { useCanvasProjectExport } from "@workbench/pages/canvas/hooks/use-canvas-project-export";
 import { useCanvasProjectMenu } from "@workbench/pages/canvas/hooks/use-canvas-project-menu";
-import { registerCanvasMediaImport } from "@workbench/lib/canvas/media-import";
+import { registerCanvasMediaImport, supportedCanvasMedia } from "@workbench/lib/canvas/media-import";
 import { registerCanvasAssetInsert } from "@workbench/lib/canvas/asset-insert";
 import { registerCanvasNodeActions } from "@workbench/lib/canvas/node-actions";
 import { registerCanvasNodeMenus } from "@workbench/lib/canvas/node-menus";
@@ -65,11 +65,10 @@ import { registerCanvasViewCommands } from "@workbench/lib/canvas/canvas-view-co
 import { getGroupResourceNodes, getNodeMediaResource, isCanvasReferenceNode } from "@workbench/lib/canvas/canvas-resource-references";
 import { canvasNeighbors } from "@workbench/lib/canvas/graph-index";
 import { canGroupSelectedNodes, canUngroupSelectedNodes, findContainingGroupId, findGroupDropTarget, snapNodesIntoGroup } from "@infinite-canvas/shared/canvas/ops/groups";
-import { getConnectionTargetAnchor, normalizeConnection } from "@workbench/lib/canvas/canvas-node-geometry";
+import { getConnectionTargetAnchor, getNodeDisplayBounds, isImageBatchExpanded, normalizeConnection } from "@workbench/lib/canvas/canvas-node-geometry";
 import {
     audioExtension,
     imageExtension,
-    isAudioFile,
     resetInterruptedGeneration,
 } from "@workbench/lib/canvas/canvas-generation-helpers";
 import { getNodeDefinition, useNodeRegistryVersion } from "@workbench/lib/canvas/node-registry";
@@ -461,7 +460,10 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     }, [nodes, size.height, size.width, viewport.k, viewport.x, viewport.y]);
 
     const visibleNodes = useMemo(
-        () => nodes.filter((node) => node.position.x + node.width > viewBounds.left && node.position.x < viewBounds.right && node.position.y + node.height > viewBounds.top && node.position.y < viewBounds.bottom),
+        () => nodes.filter((node) => {
+            const bounds = getNodeDisplayBounds(node);
+            return bounds.right > viewBounds.left && bounds.left < viewBounds.right && bounds.bottom > viewBounds.top && bounds.top < viewBounds.bottom;
+        }),
         [nodes, viewBounds],
     );
 
@@ -471,6 +473,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     const visibleConnections = useMemo(
         () =>
             connections.flatMap((connection) => {
+                if (connection.id !== selectedConnectionId && !selectedNodeIds.has(connection.fromNodeId) && !selectedNodeIds.has(connection.toNodeId)) return [];
                 const from = nodeById.get(connection.fromNodeId);
                 const to = nodeById.get(connection.toNodeId);
                 if (!from || !to) return [];
@@ -483,7 +486,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
                     Math.max(startX + curvature, endX) > viewBounds.left && Math.min(startX, endX - curvature) < viewBounds.right && Math.max(startY, endY) > viewBounds.top && Math.min(startY, endY) < viewBounds.bottom;
                 return inView ? [{ connection, from, to }] : [];
             }),
-        [connections, nodeById, viewBounds],
+        [connections, nodeById, viewBounds, selectedConnectionId, selectedNodeIds],
     );
     // The toolbar follows a single selected node selected by click, creation, marquee, or keyboard.
     // It stays hidden for multi-selection and while isNodeDragging is true.
@@ -1044,9 +1047,9 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     const handleDrop = useCallback(
         (event: ReactDragEvent<HTMLDivElement>) => {
             event.preventDefault();
-            const files = Array.from(event.dataTransfer.files).filter(
-                (item) => item.type.startsWith("image/") || item.type.startsWith("video/") || isAudioFile(item),
-            );
+            const dropped = Array.from(event.dataTransfer.files);
+            const files = supportedCanvasMedia(dropped);
+            if (files.length < dropped.length) toast.warning("部分文件未导入，请使用受支持的图片、视频或音频。", workbenchMessageOptions.warning);
             if (!files.length) return;
 
             const position = screenToCanvas(event.clientX, event.clientY);
@@ -1197,7 +1200,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
                 <CanvasHoverPreview node={hoverNodeId ? nodeById.get(hoverNodeId) ?? null : null} size={size} />
 
                 <CanvasNodeHoverToolbar
-                    node={isNodeDragging || isNodeResizing || nodeImageSettingsOpen || Boolean(referencePickerNodeId) || expandedBatchNodeIds.has(toolbarNode?.id || "") ? null : toolbarNode}
+                    node={isNodeDragging || isNodeResizing || nodeImageSettingsOpen || Boolean(referencePickerNodeId) || (toolbarNode && (expandedBatchNodeIds.has(toolbarNode.id) || isImageBatchExpanded(toolbarNode))) ? null : toolbarNode}
                     viewport={viewport}
                     extraTools={toolbarNode ? buildNodeToolbarItems(toolbarNode) : undefined}
                     onKeep={keepNodeToolbar}

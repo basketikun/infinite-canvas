@@ -4,7 +4,7 @@ import { Switch } from "@infinite-canvas/plugin-sdk/ui/switch";
 
 import { type CanvasTheme } from "@workbench/lib/canvas-theme";
 import { normalizeGenerationOptions, visibleOptions } from "@workbench/lib/generation-options";
-import { computeMediaSize, inferMediaRatio, inferMediaScale, mediaRatioOptions, mediaScaleOptions, parseAspectRatio, readMediaDimensions } from "@workbench/lib/media-size";
+import { computeMediaSize, inferMediaRatio, inferMediaScale, mediaRatioOptions, mediaScaleOptions, normalizeAspectRatio, parseAspectRatio, readMediaDimensions } from "@workbench/lib/media-size";
 import { ArrowLeftRight } from "lucide-react";
 import type { AiConfig } from "@workbench/stores/use-config-store";
 
@@ -33,6 +33,7 @@ type ImageSettingsPanelProps = {
 
 export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = true, fixedRatio, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5" }: ImageSettingsPanelProps) {
     const [snapDimensionToStep, setSnapDimensionToStep] = useState(true);
+    const [ratioError, setRatioError] = useState(false);
     const quality = config.quality || "auto";
     const count = Math.max(1, Math.floor(Math.abs(Number(config.count)) || 1));
     const activeSize = config.size || "auto";
@@ -51,7 +52,10 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
         .sort((a, b) => Number(a.value) - Number(b.value));
     const applySize = (scale: string, ratio: string) => onConfigChange("size", computeMediaSize(scale, ratio));
     const selectScale = (scale: string) => applySize(scale, fixedRatio ?? (selectedRatio === "auto" ? "1:1" : selectedRatio));
-    const selectRatio = (ratio: string) => applySize(selectedScale, ratio);
+    const selectRatio = (ratio: string) => {
+        setRatioError(false);
+        applySize(selectedScale, ratio);
+    };
     const updateDimension = (key: "width" | "height", value: number | null) => {
         const next = Math.max(1, Math.floor(value || dimensions[key] || 1024));
         const width = key === "width" ? next : dimensions.width;
@@ -125,6 +129,40 @@ export function ImageSettingsPanel({ config, onConfigChange, theme, showTitle = 
                             </button>
                         ))}
                     </div>
+                    <input
+                        key={`ratio-${activeSize}`}
+                        type="text"
+                        aria-label={"自定义宽高比"}
+                        aria-invalid={ratioError}
+                        placeholder={"例如 5:2 或 2.5:1"}
+                        defaultValue={selectedRatio === "auto" ? "" : selectedRatio}
+                        className="h-9 w-full rounded-xl border bg-transparent px-3 text-sm outline-none"
+                        style={{ borderColor: theme.node.stroke, color: theme.node.text }}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onChange={() => setRatioError(false)}
+                        onBlur={(event) => {
+                            if (!event.currentTarget.value.trim()) { setRatioError(false); return; }
+                            const ratio = normalizeAspectRatio(event.currentTarget.value);
+                            if (!ratio) { setRatioError(true); return; }
+                            if (ratio === normalizeAspectRatio(selectedRatio)) {
+                                event.currentTarget.value = selectedRatio;
+                                setRatioError(false);
+                                return;
+                            }
+                            event.currentTarget.value = ratio;
+                            selectRatio(ratio);
+                        }}
+                        onKeyDown={(event) => {
+                            event.stopPropagation();
+                            if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+                            if (event.key === "Escape") {
+                                event.preventDefault();
+                                event.currentTarget.value = selectedRatio === "auto" ? "" : selectedRatio;
+                                setRatioError(false);
+                            }
+                        }}
+                    />
+                    {ratioError ? <div role="alert" className="text-xs" style={{ color: theme.node.muted }}>请输入有效的宽高比，例如 5:2</div> : null}
                 </div>}
             <div className="flex items-center gap-3">
                 <div className="shrink-0"><SettingTitle color={theme.node.muted}>透明背景</SettingTitle></div>
