@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { CSSProperties } from "react";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { ChevronRight, Copy, Download, Image as ImageIcon, RefreshCw, Star, Trash2 } from "lucide-react";
@@ -9,6 +8,7 @@ import type { ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
 import { canvasApply, nodeOpenPanel, nodePreviewImage, nodeRetry } from "@infinite-canvas/plugin-sdk/builtin";
 import { getPluginErrorMessage, PluginError } from "@infinite-canvas/shared/plugins";
 import { hostActions } from "@workbench/lib/canvas/host-actions";
+import { imageBatchGrid, isImageBatchExpanded } from "@workbench/lib/canvas/canvas-node-geometry";
 import { formatBytes } from "@workbench/lib/image-utils";
 import { readNodeResource } from "@workbench/lib/canvas/node-registry";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
@@ -22,7 +22,8 @@ type ImageSlot = NonNullable<NonNullable<ReadonlyCanvasNode["metadata"]>["images
 const selectionColor = "var(--canvas-node-activeStroke, #2f80ff)";
 
 export function ImageContent({ ctx }: CanvasNodeContentProps) {
-    const { node, theme, expanded: batchExpanded } = ctx;
+    const { node, theme } = ctx;
+    const batchExpanded = isImageBatchExpanded(node);
     const showImageInfo = useCanvasStore((state) => state.projects.find((project) => project.id === ctx.scope.projectId)?.showImageInfo);
     const resource = readNodeResource(node, "render", ctx.scope);
     const hasImage = resource?.kind === "image";
@@ -43,17 +44,16 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
     const onDownloadBatchImage = (slotId: string) => { void run(() => hostActions.nodeDownloadResource({ nodeId: node.id, slotId }, ctx.scope.signal)); };
     const onRetryBatchImage = (slotId?: string) => { void run(() => ctx.commands.execute(nodeRetry, { nodeId: node.id, slotId }, { scope: ctx.scope })); };
     const onSetBatchPrimary = (slotId: string) => { void run(() => ctx.commands.execute(canvasApply, { ops: [buildImageSlotSelection(currentNode(), slotId)] }, { scope: ctx.scope })); };
-    const onDeleteBatchImage = (slotId: string) => { void run(async () => {
-        const result = await ctx.commands.execute(canvasApply, { ops: [buildImageSlotRemoval(currentNode(), slotId)] }, { scope: ctx.scope });
-        if ((result.nodes.find((item) => item.id === node.id)?.metadata?.images?.length || 0) < 2) ctx.setExpanded(false);
-    }); };
+    const onDeleteBatchImage = (slotId: string) => { void run(() => ctx.commands.execute(canvasApply, { ops: [buildImageSlotRemoval(currentNode(), slotId)] }, { scope: ctx.scope })); };
     const onDuplicateBatchImage = (slotId: string) => { void run(async () => {
         const copy = buildImageSlotCopy(currentNode(), slotId, nanoid());
         await ctx.commands.execute(canvasApply, { ops: [{ type: "add_node", node: copy }], selection: { nodeIds: [copy.id], connectionId: null } }, { scope: ctx.scope });
         await ctx.commands.execute(nodeOpenPanel, { nodeId: copy.id }, { scope: ctx.scope });
     }); };
     const onToggleBatch = () => {
-        try { ctx.setExpanded(!batchExpanded); } catch (error) { if (!ctx.scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); }
+        void run(() => ctx.commands.execute(canvasApply, {
+            ops: [{ type: "update_node", id: node.id, metadata: { batchExpanded: !isImageBatchExpanded(currentNode()) } }],
+        }, { scope: ctx.scope }));
     };
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const images = node.metadata?.images || [];
@@ -143,15 +143,13 @@ function ExpandedImageCard({ node, image, index, scope, onView, onSetPrimary, on
     const [failedPreview, setFailedPreview] = useState<string>();
     useEffect(() => { if (hasImage) void loadImagePreview(resource.storageKey); }, [hasImage, resource?.storageKey]);
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
-    const count = node.metadata?.images?.length || 0;
-    const columns = Math.min(count, 4);
-    const rows = Math.ceil(count / columns);
+    const { columns, rows, gap } = imageBatchGrid(node.metadata!.images!.length);
     const rootSlot = (rows - 1) * columns;
     const slot = index >= rootSlot ? index + 1 : index;
     const column = slot % columns;
     const row = Math.floor(slot / columns);
-    const x = column * (node.width + 18);
-    const y = (row - rows + 1) * (node.height + 18);
+    const x = column * (node.width + gap);
+    const y = (row - rows + 1) * (node.height + gap);
     const source = hasImage ? previewUrlFor(resource.storageKey) : undefined;
 
     return (
@@ -164,11 +162,7 @@ function ExpandedImageCard({ node, image, index, scope, onView, onSetPrimary, on
                     height: node.height,
                     background: "transparent",
                     borderColor: theme.node.stroke,
-                    "--batch-from-x": `${-x}px`,
-                    "--batch-from-y": `${-y}px`,
-                    "--batch-from-rotate": `${4 + index * 2}deg`,
-                    animation: `canvas-batch-child-in 320ms ${index * 35}ms cubic-bezier(.2,.85,.18,1) both`,
-                } as CSSProperties}
+                }}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
             onDoubleClick={(event) => {

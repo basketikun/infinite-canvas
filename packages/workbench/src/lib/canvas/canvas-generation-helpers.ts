@@ -9,8 +9,6 @@ import type { ImageAngleParams, ReadonlyCanvasNode } from "@infinite-canvas/plug
 import type { ReferenceImage } from "@workbench/types/image";
 import type { ReferenceAudio, ReferenceVideo } from "@workbench/types/media";
 import { CanvasNodeType, isCanvasTaskBinding, isWebVideoTaskOwner, type CanvasMediaReference, type CanvasNodeData } from "@infinite-canvas/shared/canvas/schema/canvas";
-import { readNodeResource } from "@workbench/lib/canvas/node-registry";
-import type { ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
 
 export function imageExtension(dataUrl: string) {
     return dataUrl.match(/^data:image[/]([^;]+)/)?.[1] || dataUrl.match(/image[/]([^;]+)/)?.[1] || "png";
@@ -125,21 +123,6 @@ export function isGenerationCanceled(error: unknown) {
     if (error instanceof ModelExecutionError && error.code === "MODEL_TASK_CANCELLED") return true;
     if (error instanceof PluginError && ["PLUGIN_PROJECT_CHANGED", "PLUGIN_SCOPE_CLOSED", "PLUGIN_INACTIVE"].includes(error.code)) return true;
     return error instanceof Error && (error.message === "请求已取消" || error.name === "AbortError" || error.name === "CanceledError");
-}
-
-export function sourceNodeReferenceImages(node: CanvasNodeData | null, binding?: ScopeBinding) {
-    if (!node) return [];
-    const resource = readNodeResource(node, "execute", binding);
-    if (resource?.kind !== "image" || !(resource.storageKey || resource.url)) return [];
-    return [
-        {
-            id: node.id,
-            name: `${node.title || node.id}.png`,
-            type: node.metadata?.mimeType || "image/png",
-            dataUrl: resource.url,
-            storageKey: resource.storageKey,
-        },
-    ];
 }
 
 export function isAudioFile(file: File) {

@@ -17,6 +17,21 @@ import { prepareImage } from "./canvas-session-media";
 
 type MediaImportInput = { files: File[] } & ({ position: Position; nodeId?: string; sourceNodeId?: never } | { sourceNodeId: string; nodeId?: never; position?: never });
 
+const canvasMediaMimeTypes: Record<string, string> = {
+    jpg: "image/jpeg", jpeg: "image/jpeg", jfif: "image/jpeg", png: "image/png",
+    webp: "image/webp", gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml", avif: "image/avif",
+    mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/mp4",
+    mp3: "audio/mpeg", wav: "audio/wav",
+};
+
+export function supportedCanvasMedia(files: File[]) {
+    return files.map((file) => {
+        if (file.type && file.type !== "application/octet-stream") return file;
+        const mime = canvasMediaMimeTypes[file.name.split(".").at(-1)?.toLowerCase() || ""];
+        return mime ? new File([file], file.name, { type: mime, lastModified: file.lastModified }) : file;
+    }).filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/") || isAudioFile(file));
+}
+
 export function registerCanvasMediaImport(session: CanvasSession, requests: Map<string, CanvasGenerationRequest>) {
     const target = (nodeId: string | undefined, context: CommandContext) => {
         context.signal.throwIfAborted();
@@ -31,7 +46,7 @@ export function registerCanvasMediaImport(session: CanvasSession, requests: Map<
         run: async ({ position, nodeId, sourceNodeId, files: input }, context) => {
             const anchorId = sourceNodeId ?? nodeId;
             const original = target(anchorId, context);
-            const files = input.filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/") || isAudioFile(file));
+            const files = supportedCanvasMedia(input);
             if (!files.length) throw new PluginError("PLUGIN_NOT_FOUND");
             const canvas = context.canvas!;
             const controller = new AbortController();
