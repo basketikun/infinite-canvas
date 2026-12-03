@@ -155,6 +155,7 @@ export class ModelTasks {
         const done = run().catch((error) => {
             this.writeFailures.add(taskId);
             notify();
+            this.storage.notifyModelTask(taskId);
             logger.error("Task could not be saved", { taskId, error });
         }).finally(() => {
             this.downloads.delete(taskId);
