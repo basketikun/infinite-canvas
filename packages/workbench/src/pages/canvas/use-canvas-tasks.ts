@@ -229,7 +229,10 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
                 removeBinding(binding);
                 changed = true;
                 return true;
-            } finally { unsubscribe(); }
+            } finally {
+                unsubscribe();
+                if (!live.current.has(binding.taskId)) clearImageTask(binding.taskId);
+            }
         }));
         if (changed) await session.flush();
         for (const result of results) if (result.status === "rejected") throw result.reason;
