@@ -8,6 +8,7 @@ import { workspaceConfigWrites } from "@workbench/stores/use-workspace-config-st
 import { callScriptsSaved } from "@workbench/stores/use-call-script-store";
 import type { ModelAdapter, ModelRequestOptions } from "./types";
 import { observeModels } from "./observe";
+import { localTaskEventsConnected, subscribeLocalTasks } from "./task-events";
 
 async function taskRequest(url: string, init: RequestInit) {
     try {
@@ -29,7 +30,7 @@ async function readTaskResponse(url: string, init: RequestInit): Promise<ModelTa
     });
 }
 
-type TaskWatcher = { taskId: string; revision: string; resolve: (task: ModelTask) => void; reject: (reason: unknown) => void };
+type TaskWatcher = { taskId: string; revision: string; signal?: AbortSignal; eventWake: boolean; resolve: (task: ModelTask) => void; reject: (reason: unknown) => void };
 const watchers = new Set<TaskWatcher>();
 let polling: AbortController | undefined;
 
@@ -53,7 +54,22 @@ async function pollChanges() {
             }
         } catch (error) {
             if (!controller.signal.aborted) {
-                for (const item of batch) if (watchers.delete(item)) item.reject(error);
+                // 逐项排除失效绑定；批次变小即可重新观察健康任务，不反复重试同一坏批次。
+                await Promise.all(batch.map(async (item) => {
+                    if (!watchers.has(item)) return;
+                    try {
+                        const task = await tasks.read(item.taskId, item.signal);
+                        if (task.status === "running" && task.revision === item.revision) return;
+                        if (watchers.delete(item)) item.resolve(task);
+                    } catch (cause) { if (watchers.delete(item)) item.reject(cause); }
+                }));
+                if (batch.every((item) => watchers.has(item))) {
+                    for (const item of batch) {
+                        watchers.delete(item);
+                        // 所有单读都正常，仅批量接口异常：等待 WS 就绪/进度、页面激活或取消。
+                        if (!item.eventWake) item.reject(error);
+                    }
+                }
             }
         } finally {
             polling = undefined;
@@ -61,10 +77,10 @@ async function pollChanges() {
     }
 }
 
-async function waitForChange(task: ModelTask, signal?: AbortSignal) {
+async function waitForChange(task: ModelTask, signal?: AbortSignal, eventWake = false) {
     signal?.throwIfAborted();
     const { promise, resolve, reject } = Promise.withResolvers<ModelTask>();
-    const watcher = { taskId: task.taskId, revision: task.revision, resolve, reject };
+    const watcher = { taskId: task.taskId, revision: task.revision, signal, eventWake, resolve, reject };
     watchers.add(watcher);
     const abort = () => {
         watchers.delete(watcher);
@@ -80,29 +96,60 @@ const tasks: NonNullable<ModelAdapter["tasks"]> = {
     read(taskId, signal) {
         return readTaskResponse(`/api/models/task/${encodeURIComponent(taskId)}`, { signal });
     },
-    async wait(taskId, { signal, onText, resume, target, onTerminalFailure } = {}) {
-        let snapshot = await tasks.read(taskId, signal);
-        assertModelTaskTarget(snapshot, taskId, target);
-        if (resume && snapshot.status === "paused") {
-            signal?.throwIfAborted();
-            await taskRequest(`/api/models/task/${encodeURIComponent(taskId)}/resume`, { method: "POST", signal });
-            snapshot = await tasks.read(taskId, signal);
-        }
-        let previousText: string | undefined;
-        for (;;) {
-            signal?.throwIfAborted();
+    async wait(taskId, { signal, onText, onSnapshot, resume, target, onTerminalFailure } = {}) {
+        // 先监听再读。事件与读取交错时保留核对意图，只撤销本次等待，不停止模型任务。
+        let changed = false;
+        let waiting: AbortController | undefined;
+        const unsubscribe = subscribeLocalTasks((id) => {
+            if (id && id !== taskId) return;
+            changed = true;
+            waiting?.abort();
+        });
+        try {
+            let snapshot = await tasks.read(taskId, signal);
             assertModelTaskTarget(snapshot, taskId, target);
-            if (snapshot.text !== undefined && snapshot.text !== previousText) {
-                previousText = snapshot.text;
-                onText?.(snapshot.text, snapshot);
+            if (resume && snapshot.status === "paused") {
+                signal?.throwIfAborted();
+                await taskRequest(`/api/models/task/${encodeURIComponent(taskId)}/resume`, { method: "POST", signal });
+                snapshot = await tasks.read(taskId, signal);
             }
-            if (snapshot.status === "completed") return snapshot;
-            if (snapshot.status !== "running") {
-                if (snapshot.status === "failed" || snapshot.status === "interrupted" || snapshot.status === "cancelled") onTerminalFailure?.(snapshot);
-                throw new ModelExecutionError(snapshot.code!, snapshot.message);
+            let previousText: string | undefined;
+            for (;;) {
+                signal?.throwIfAborted();
+                assertModelTaskTarget(snapshot, taskId, target);
+                onSnapshot?.(snapshot);
+                if (snapshot.text !== undefined && snapshot.text !== previousText) {
+                    previousText = snapshot.text;
+                    onText?.(snapshot.text, snapshot);
+                }
+                if (snapshot.status === "completed") return snapshot;
+                if (snapshot.status !== "running") {
+                    if (snapshot.status === "failed" || snapshot.status === "interrupted" || snapshot.status === "cancelled") onTerminalFailure?.(snapshot);
+                    throw new ModelExecutionError(snapshot.code!, snapshot.message);
+                }
+                if (!changed) {
+                    waiting = new AbortController();
+                    const wakeSignal = signal ? AbortSignal.any([signal, waiting.signal]) : waiting.signal;
+                    try {
+                        if (snapshot.action === "image" && localTaskEventsConnected()) {
+                            // 同一条 WS 承载所有图片的进度；断线后重新读快照并切回共享长轮询。
+                            await new Promise<never>((_, reject) => {
+                                wakeSignal.throwIfAborted();
+                                wakeSignal.addEventListener("abort", () => reject(wakeSignal.reason), { once: true });
+                            });
+                        } else {
+                            snapshot = await waitForChange(snapshot, wakeSignal, true);
+                        }
+                    }
+                    catch (error) { if (!changed) throw error; }
+                    finally { waiting = undefined; }
+                }
+                if (changed) {
+                    changed = false;
+                    snapshot = await tasks.read(taskId, signal);
+                }
             }
-            snapshot = await waitForChange(snapshot, signal);
-        }
+        } finally { unsubscribe(); }
     },
     async cancel(taskId, target, signal) {
         if (target) {
@@ -167,7 +214,7 @@ export function createHttpModels(): ModelAdapter {
                     return { id: taskId } as T;
                 }
                 const snapshot = await tasks.wait(taskId, {
-                    signal: options?.signal, target: options?.target,
+                    signal: options?.signal, target: options?.target, onSnapshot: options?.onSnapshot,
                     onTerminalFailure: (task) => { reportUpstream(task); options?.onTerminal?.(); },
                     onText: (text) => options?.onEvent?.({ type: "text", text }),
                 });

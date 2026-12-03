@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { ModelExecutionError, type LocalModelRequest, type ModelTaskTarget, type ModelTask, type ModelErrorCode } from "@infinite-canvas/shared/model-http";
+import { ModelExecutionError, type LocalModelRequest, type ModelTaskTarget, type ModelTask, type ModelDownload, type ModelErrorCode } from "@infinite-canvas/shared/model-http";
 import type { ModelCallUpstream } from "@infinite-canvas/shared/model-calls";
 import type { FsStorage } from "../storage/fs-storage.js";
 import { logger } from "../utils/logger.js";
@@ -20,6 +20,8 @@ export function modelErrorInfo(error: unknown): { code: ModelErrorCode; message?
 
 export class ModelTasks {
     private workers = new Map<string, Worker>();
+    // 高频进度仅存于运行时，磁盘上的终态始终优先。
+    private downloads = new Map<string, Pick<ModelTask, "download" | "revision" | "updatedAt">>();
     private opening = new Map<string, Promise<ModelTask>>();
     private closing = false;
     private writeFailures = new Set<string>();
@@ -44,6 +46,11 @@ export class ModelTasks {
         }
     }
 
+    private liveSnapshot(task: ModelTask): ModelTask {
+        const download = task.status === "running" && this.downloads.get(task.taskId);
+        return download ? { ...task, ...download } : task;
+    }
+
     async submit(taskId: string, request: LocalModelRequest, target?: ModelTaskTarget): Promise<ModelTask> {
         await this.ready;
         if (this.closing) throw new ModelExecutionError("MODEL_UNAVAILABLE");
@@ -56,7 +63,7 @@ export class ModelTasks {
             const existing = await this.storage.read<TaskRecord>("task", taskId);
             if (existing?.value) {
                 if (existing.value.fingerprint !== fingerprint) throw new ModelExecutionError("MODEL_TASK_CONFLICT");
-                return existing.value.snapshot;
+                return this.liveSnapshot(existing.value.snapshot);
             }
             const createdAt = Date.now();
             const snapshot: ModelTask = { taskId, action, status: "running", model: request.call.model, target, createdAt, updatedAt: createdAt, revision: randomUUID() };
@@ -76,11 +83,24 @@ export class ModelTasks {
         if (active || this.closing) return active?.started;
         const controller = new AbortController();
         const { signal } = controller;
+        const notify = () => { for (const wake of this.observers.get(taskId) ?? []) wake(); };
+        let lastDownloadMark: string | undefined;
+        const onDownload = (download: ModelDownload) => {
+            if (signal.aborted || this.workers.get(taskId)?.controller !== controller || record.snapshot.status !== "running") return;
+            // 按整百分比或未知长度的字节量级唤醒，而不是为每个网络块广播。
+            const { phase, receivedBytes, totalBytes } = download;
+            const mark = `${phase}:${totalBytes ? `${Math.floor(receivedBytes / totalBytes * 100)}%` : Math.floor(Math.log2(receivedBytes))}`;
+            if (mark === lastDownloadMark) return;
+            lastDownloadMark = mark;
+            this.downloads.set(taskId, { download, updatedAt: Date.now(), revision: randomUUID() });
+            notify();
+            this.storage.notifyModelTask(taskId);
+        };
         const save = async (patch: Partial<ModelTask>) => {
             const snapshot = { ...record.snapshot, ...patch, updatedAt: Date.now(), revision: randomUUID() };
             await this.storage.save("task", taskId, { ...record, snapshot }, "models");
             record.snapshot = snapshot;
-            for (const wake of this.observers.get(taskId) ?? []) wake();
+            notify();
         };
         const started = request ? Promise.resolve() : save({ status: "running", code: undefined, message: undefined });
         const run = async () => {
@@ -98,7 +118,7 @@ export class ModelTasks {
             try {
                 await started;
                 if (request) {
-                    const result = await executeModel(this.storage, request, signal, onText, { taskId, onUpstream: (entry) => upstream.push(entry) });
+                    const result = await executeModel(this.storage, request, signal, onText, { taskId, onDownload, onUpstream: (entry) => upstream.push(entry) });
                     await pendingWrite;
                     if (typeof result === "object" && "upstreamId" in result) {
                         record.remote = result;
@@ -134,9 +154,13 @@ export class ModelTasks {
         };
         const done = run().catch((error) => {
             this.writeFailures.add(taskId);
-            for (const wake of this.observers.get(taskId) ?? []) wake();
+            notify();
+            this.storage.notifyModelTask(taskId);
             logger.error("Task could not be saved", { taskId, error });
-        }).finally(() => this.workers.delete(taskId));
+        }).finally(() => {
+            this.downloads.delete(taskId);
+            this.workers.delete(taskId);
+        });
         this.workers.set(taskId, { controller, started, done });
         return started;
     }
@@ -155,12 +179,12 @@ export class ModelTasks {
             const row = await this.storage.read<TaskRecord>("task", taskId);
             if (!row?.value) throw new ModelExecutionError("MODEL_TASK_MISSING");
             if (this.writeFailures.has(taskId)) throw new ModelExecutionError("MODEL_UNAVAILABLE");
-            const task = row.value.snapshot;
+            const task = this.liveSnapshot(row.value.snapshot);
             if (task.status !== "running" || task.revision !== after) return task;
             await changed;
             signal.throwIfAborted();
             if (this.writeFailures.has(taskId)) throw new ModelExecutionError("MODEL_UNAVAILABLE");
-            return (await this.storage.read<TaskRecord>("task", taskId))!.value!.snapshot;
+            return this.liveSnapshot((await this.storage.read<TaskRecord>("task", taskId))!.value!.snapshot);
         } finally {
             observers.delete(wake);
             if (!observers.size) this.observers.delete(taskId);

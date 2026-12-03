@@ -159,7 +159,8 @@ export function mountStorage(app: Express, storage: FsStorage) {
 export function watchStorage(socket: WebSocket, storage: FsStorage) {
     socket.send(JSON.stringify({ type: "ready", data: {} }));
     const unsubscribe = storage.subscribe((event) => {
-        if (publicStorageCollections.some((name) => name === event.collection) || event.collection.startsWith("plugin:") || event.collection.startsWith("plugin-files:")) socket.send(JSON.stringify({ type: "change", data: event }));
+        if (event.collection === "task") socket.send(JSON.stringify({ type: "model-task-changed", data: { taskId: event.key } }));
+        else if (publicStorageCollections.some((name) => name === event.collection) || event.collection.startsWith("plugin:") || event.collection.startsWith("plugin-files:")) socket.send(JSON.stringify({ type: "change", data: event }));
     });
     socket.on("close", unsubscribe);
 }
