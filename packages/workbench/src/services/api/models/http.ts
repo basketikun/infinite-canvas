@@ -8,7 +8,7 @@ import { workspaceConfigWrites } from "@workbench/stores/use-workspace-config-st
 import { callScriptsSaved } from "@workbench/stores/use-call-script-store";
 import type { ModelAdapter, ModelRequestOptions } from "./types";
 import { observeModels } from "./observe";
-import { subscribeLocalTasks } from "./task-events";
+import { localTaskEventsConnected, subscribeLocalTasks } from "./task-events";
 
 async function taskRequest(url: string, init: RequestInit) {
     try {
@@ -54,13 +54,21 @@ async function pollChanges() {
             }
         } catch (error) {
             if (!controller.signal.aborted) {
-                // 一个失效的绑定不能结束同批其它槽的观察，各自读取真实状态。
-                for (const item of batch) if (watchers.delete(item)) {
-                    void tasks.read(item.taskId, item.signal).then((task) => {
-                        if (task.status !== "running" || task.revision !== item.revision) item.resolve(task);
-                        else if (!item.eventWake) item.reject(error);
-                        // 状态未变时仍可由 WS、重新聚焦或取消唤醒，避免故障期间空转。
-                    }, item.reject);
+                // 逐项排除失效绑定；批次变小即可重新观察健康任务，不反复重试同一坏批次。
+                await Promise.all(batch.map(async (item) => {
+                    if (!watchers.has(item)) return;
+                    try {
+                        const task = await tasks.read(item.taskId, item.signal);
+                        if (task.status === "running" && task.revision === item.revision) return;
+                        if (watchers.delete(item)) item.resolve(task);
+                    } catch (cause) { if (watchers.delete(item)) item.reject(cause); }
+                }));
+                if (batch.every((item) => watchers.has(item))) {
+                    for (const item of batch) {
+                        watchers.delete(item);
+                        // 所有单读都正常，仅批量接口异常：等待 WS 就绪/进度、页面激活或取消。
+                        if (!item.eventWake) item.reject(error);
+                    }
                 }
             }
         } finally {
@@ -121,7 +129,18 @@ const tasks: NonNullable<ModelAdapter["tasks"]> = {
                 }
                 if (!changed) {
                     waiting = new AbortController();
-                    try { snapshot = await waitForChange(snapshot, signal ? AbortSignal.any([signal, waiting.signal]) : waiting.signal, true); }
+                    const wakeSignal = signal ? AbortSignal.any([signal, waiting.signal]) : waiting.signal;
+                    try {
+                        if (snapshot.action === "image" && localTaskEventsConnected()) {
+                            // 同一条 WS 承载所有图片的进度；断线后重新读快照并切回共享长轮询。
+                            await new Promise<never>((_, reject) => {
+                                wakeSignal.throwIfAborted();
+                                wakeSignal.addEventListener("abort", () => reject(wakeSignal.reason), { once: true });
+                            });
+                        } else {
+                            snapshot = await waitForChange(snapshot, wakeSignal, true);
+                        }
+                    }
                     catch (error) { if (!changed) throw error; }
                     finally { waiting = undefined; }
                 }

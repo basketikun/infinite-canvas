@@ -84,10 +84,17 @@ export class ModelTasks {
         const controller = new AbortController();
         const { signal } = controller;
         const notify = () => { for (const wake of this.observers.get(taskId) ?? []) wake(); };
+        let lastDownloadMark: string | undefined;
         const onDownload = (download: ModelDownload) => {
             if (signal.aborted || this.workers.get(taskId)?.controller !== controller || record.snapshot.status !== "running") return;
+            // 按整百分比或未知长度的字节量级唤醒，而不是为每个网络块广播。
+            const { phase, receivedBytes, totalBytes } = download;
+            const mark = `${phase}:${totalBytes ? `${Math.floor(receivedBytes / totalBytes * 100)}%` : Math.floor(Math.log2(receivedBytes))}`;
+            if (mark === lastDownloadMark) return;
+            lastDownloadMark = mark;
             this.downloads.set(taskId, { download, updatedAt: Date.now(), revision: randomUUID() });
             notify();
+            this.storage.notifyModelTask(taskId);
         };
         const save = async (patch: Partial<ModelTask>) => {
             const snapshot = { ...record.snapshot, ...patch, updatedAt: Date.now(), revision: randomUUID() };

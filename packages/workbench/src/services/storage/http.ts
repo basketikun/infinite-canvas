@@ -10,7 +10,7 @@ import { reportStorageError } from "./status";
 import { saveArchivePreferences } from "./browser-archive";
 import { assetLibraryKey } from "@infinite-canvas/shared/sync-records";
 import { openLocalSocket } from "@workbench/lib/local-socket";
-import { notifyLocalTasks } from "@workbench/services/api/models/task-events";
+import { notifyLocalTasks, setLocalTaskEventsConnected } from "@workbench/services/api/models/task-events";
 
 export function createHttpStorage(): StorageAdapter {
     const clientId = crypto.randomUUID();
@@ -20,13 +20,16 @@ export function createHttpStorage(): StorageAdapter {
     const closeSocket = openLocalSocket("/api/storage/events", (type, data) => {
         if (type === "model-task-changed") return notifyLocalTasks(data.taskId);
         if (type === "ready") {
-            notifyLocalTasks();
+            setLocalTaskEventsConnected(true);
             return listeners.forEach((callbacks) => callbacks.forEach((listener) => listener(null)));
         }
         const change = data as StorageChange;
         if (change.clientId === clientId) return;
         listeners.get(change.collection)?.forEach((listener) => listener(change.key));
-    }, () => reportStorageError(new StorageError("STORAGE_UNAVAILABLE")));
+    }, () => {
+        setLocalTaskEventsConnected(false);
+        reportStorageError(new StorageError("STORAGE_UNAVAILABLE"));
+    });
     const wake = () => notifyLocalTasks();
     const visible = () => { if (document.visibilityState === "visible") wake(); };
     window.addEventListener("focus", wake);
