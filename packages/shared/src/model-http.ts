@@ -55,7 +55,8 @@ export class ModelExecutionError extends Error {
 export type ModelMediaInput = { url?: string; storageKey?: string };
 export const modelResourceSchema = z.object({ collection: z.enum(["images", "media"]), key: z.string() });
 export type ModelResource = z.infer<typeof modelResourceSchema>;
-export type ModelAsset = ModelResource & { mimeType: string };
+export type ModelAsset = ModelResource & { mimeType: string; bytes?: number };
+export type ModelDownload = { receivedBytes: number; totalBytes?: number };
 export type ModelStreamEvent<T> = { type: "text"; text: string } | { type: "result"; result: T } | { type: "upstream"; upstream: ModelCallUpstream[] } | { type: "error"; code: ModelErrorCode; message?: string };
 
 export function modelAssetUrl(asset: ModelAsset) {
@@ -135,6 +136,8 @@ export type ModelTask = {
     model: string;
     target?: ModelTaskTarget;
     text?: string;
+    /** 运行中的图片任务已接收的响应体字节，含上游 JSON 与远程结果。 */
+    download?: ModelDownload;
     result?: ModelAsset[] | ModelAsset | string;
     code?: ModelErrorCode;
     message?: string;
