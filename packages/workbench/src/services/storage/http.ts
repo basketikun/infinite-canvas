@@ -10,6 +10,7 @@ import { reportStorageError } from "./status";
 import { saveArchivePreferences } from "./browser-archive";
 import { assetLibraryKey } from "@infinite-canvas/shared/sync-records";
 import { openLocalSocket } from "@workbench/lib/local-socket";
+import { notifyLocalTasks } from "@workbench/services/api/models/task-events";
 
 export function createHttpStorage(): StorageAdapter {
     const clientId = crypto.randomUUID();
@@ -17,12 +18,26 @@ export function createHttpStorage(): StorageAdapter {
     const collections = new Map<string, StorageCollection>();
     const writes = new Map<string, Promise<unknown>>();
     const closeSocket = openLocalSocket("/api/storage/events", (type, data) => {
-        if (type === "ready") return listeners.forEach((callbacks) => callbacks.forEach((listener) => listener(null)));
+        if (type === "model-task-changed") return notifyLocalTasks(data.taskId);
+        if (type === "ready") {
+            notifyLocalTasks();
+            return listeners.forEach((callbacks) => callbacks.forEach((listener) => listener(null)));
+        }
         const change = data as StorageChange;
         if (change.clientId === clientId) return;
         listeners.get(change.collection)?.forEach((listener) => listener(change.key));
     }, () => reportStorageError(new StorageError("STORAGE_UNAVAILABLE")));
-    window.addEventListener("pagehide", closeSocket, { once: true });
+    const wake = () => notifyLocalTasks();
+    const visible = () => { if (document.visibilityState === "visible") wake(); };
+    window.addEventListener("focus", wake);
+    window.addEventListener("online", wake);
+    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("pagehide", () => {
+        closeSocket();
+        window.removeEventListener("focus", wake);
+        window.removeEventListener("online", wake);
+        document.removeEventListener("visibilitychange", visible);
+    }, { once: true });
 
     async function request(path: string, init?: RequestInit) {
         try {

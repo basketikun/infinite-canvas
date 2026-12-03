@@ -14,6 +14,8 @@ import { readNodeResource } from "@workbench/lib/canvas/node-registry";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
+import { storage } from "@workbench/services/storage/runtime";
+import { useImageTaskProgress } from "@workbench/stores/canvas/use-image-task-progress";
 import { loadImagePreview, previewUrlFor, subscribeImagePreviews, getImagePreviewRevision } from "@workbench/services/image-storage";
 import { CanvasNodeBatchFrame } from "../canvas-node-batch-frame";
 import { buildImageSlotCopy, buildImageSlotRemoval, buildImageSlotSelection } from "./image-transactions";
@@ -28,7 +30,8 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
     const hasImage = resource?.kind === "image";
     const info = showImageInfo && hasImage ? <ImageInfoBar node={node} /> : null;
     const [failedPreview, setFailedPreview] = useState<string>();
-    useEffect(() => { if (hasImage) void loadImagePreview(resource.storageKey); }, [hasImage, resource?.storageKey]);
+    const directUrl = hasImage && resource.storageKey && storage.kind === "server" && node.metadata?.generationType ? `/api/assets/images/${encodeURIComponent(resource.storageKey)}` : undefined;
+    useEffect(() => { if (hasImage && !directUrl) void loadImagePreview(resource.storageKey); }, [hasImage, directUrl, resource?.storageKey]);
     const run = async (action: () => Promise<unknown>) => {
         try { await action(); } catch (error) {
             if (!ctx.scope.signal.aborted && !(error instanceof PluginError && ["PLUGIN_INACTIVE", "PLUGIN_SCOPE_CLOSED", "PLUGIN_PROJECT_CHANGED"].includes(error.code))) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error);
@@ -61,15 +64,10 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
     const isBatchRoot = batchCount > 1;
     const primaryImageId = node.metadata?.primaryImageId || images[0]?.id;
     const primaryImage = images.find((image) => image.id === primaryImageId);
-    const primarySource = hasImage ? previewUrlFor(resource.storageKey) : undefined;
+    const primarySource = hasImage ? previewUrlFor(resource.storageKey) ?? directUrl : undefined;
 
     let content;
-    if (!isBatchRoot && node.metadata?.status === "loading") content = (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-3" style={{ color: theme.node.activeStroke }}>
-            <div className="size-10 animate-spin rounded-full border-2" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />
-            <span className="text-[10px] tracking-[0.2em]">生成中</span>
-        </div>
-    );
+    if (!isBatchRoot && node.metadata?.status === "loading") content = <ImageSlotStatus node={node} image={primaryImage} />;
     else if (!isBatchRoot && node.metadata?.status === "error") content = (
         <div className="flex max-w-[260px] flex-col items-center gap-3 px-5 text-center">
             <div className="text-xs leading-5 text-red-300">{node.metadata.errorDetails || "生成失败"}</div>
@@ -101,7 +99,7 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
                         className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`}
                     />
                 ) : hasImage ? <div className="grid size-full place-items-center" title="双击查看图片"><ImageIcon className="size-6 opacity-40" /></div> : (
-                    <ImageSlotStatus image={primaryImage} />
+                    <ImageSlotStatus node={node} image={primaryImage} />
                 )}
             </div>
             {primaryImage?.status === "error" ? <BatchImageFailureActions placement="left" onRetry={() => onRetryBatchImage(primaryImage.id)} onDelete={() => onDeleteBatchImage(primaryImage.id)} /> : null}
@@ -141,7 +139,8 @@ function ExpandedImageCard({ node, image, index, scope, onView, onSetPrimary, on
     const resource = readNodeResource(node, "render", scope, image.id);
     const hasImage = resource?.kind === "image";
     const [failedPreview, setFailedPreview] = useState<string>();
-    useEffect(() => { if (hasImage) void loadImagePreview(resource.storageKey); }, [hasImage, resource?.storageKey]);
+    const directUrl = hasImage && resource.storageKey && storage.kind === "server" && node.metadata?.generationType ? `/api/assets/images/${encodeURIComponent(resource.storageKey)}` : undefined;
+    useEffect(() => { if (hasImage && !directUrl) void loadImagePreview(resource.storageKey); }, [hasImage, directUrl, resource?.storageKey]);
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const count = node.metadata?.images?.length || 0;
     const columns = Math.min(count, 4);
@@ -152,7 +151,7 @@ function ExpandedImageCard({ node, image, index, scope, onView, onSetPrimary, on
     const row = Math.floor(slot / columns);
     const x = column * (node.width + 18);
     const y = (row - rows + 1) * (node.height + 18);
-    const source = hasImage ? previewUrlFor(resource.storageKey) : undefined;
+    const source = hasImage ? previewUrlFor(resource.storageKey) ?? directUrl : undefined;
 
     return (
         <div
@@ -177,7 +176,7 @@ function ExpandedImageCard({ node, image, index, scope, onView, onSetPrimary, on
                 onView();
             }}
         >
-            {source && source !== failedPreview ? <img src={source} alt={node.title} draggable={false} onError={() => setFailedPreview(source)} className="pointer-events-none h-full w-full select-none object-contain" /> : hasImage ? <div className="grid size-full place-items-center" title="双击查看图片"><ImageIcon className="size-6 opacity-40" /></div> : <ImageSlotStatus image={image} />}
+            {source && source !== failedPreview ? <img src={source} alt={node.title} draggable={false} onError={() => setFailedPreview(source)} className="pointer-events-none h-full w-full select-none object-contain" /> : hasImage ? <div className="grid size-full place-items-center" title="双击查看图片"><ImageIcon className="size-6 opacity-40" /></div> : <ImageSlotStatus node={node} image={image} />}
             {hasImage ? (
                 <div className="pointer-events-none absolute inset-x-2 top-2 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100">
                     <button type="button" className="flex h-8 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border px-1.5 text-[10px] font-medium shadow-[0_6px_18px_rgba(15,23,42,.16)] backdrop-blur-md transition hover:scale-[1.02]" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.toolbar.activeText }} title="下载" onClick={(event) => (event.stopPropagation(), onDownload())}>
@@ -215,14 +214,16 @@ function BatchImageFailureActions({ placement, onRetry, onDelete }: { placement:
     );
 }
 
-function ImageSlotStatus({ image }: { image?: ImageSlot }) {
+function ImageSlotStatus({ node, image }: { node: ReadonlyCanvasNode; image?: ImageSlot }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
 
+    const task = node.metadata?.tasks?.find((binding) => binding.slotId === image?.id || binding.slotId === undefined);
+    const progress = useImageTaskProgress((state) => task ? state[task.taskId] : undefined);
     const failed = image?.status === "error";
     return (
         <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center" style={{ background: theme.node.fill, color: failed ? theme.node.text : theme.node.activeStroke }}>
             {failed ? <span className="text-xs leading-5">{image.errorDetails || "生成失败"}</span> : <div className="size-10 animate-spin rounded-full border-2" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />}
-            {!failed ? <span className="text-[10px] tracking-[0.2em]">生成中</span> : null}
+            {!failed ? <span className="text-xs leading-5 tabular-nums">{progress ?? (storage.kind === "server" ? "等待模型返回" : "生成中")}</span> : null}
         </div>
     );
 }

@@ -8,6 +8,7 @@ import { workspaceConfigWrites } from "@workbench/stores/use-workspace-config-st
 import { callScriptsSaved } from "@workbench/stores/use-call-script-store";
 import type { ModelAdapter, ModelRequestOptions } from "./types";
 import { observeModels } from "./observe";
+import { subscribeLocalTasks } from "./task-events";
 
 async function taskRequest(url: string, init: RequestInit) {
     try {
@@ -29,7 +30,7 @@ async function readTaskResponse(url: string, init: RequestInit): Promise<ModelTa
     });
 }
 
-type TaskWatcher = { taskId: string; revision: string; resolve: (task: ModelTask) => void; reject: (reason: unknown) => void };
+type TaskWatcher = { taskId: string; revision: string; signal?: AbortSignal; eventWake: boolean; resolve: (task: ModelTask) => void; reject: (reason: unknown) => void };
 const watchers = new Set<TaskWatcher>();
 let polling: AbortController | undefined;
 
@@ -53,7 +54,14 @@ async function pollChanges() {
             }
         } catch (error) {
             if (!controller.signal.aborted) {
-                for (const item of batch) if (watchers.delete(item)) item.reject(error);
+                // 一个失效的绑定不能结束同批其它槽的观察，各自读取真实状态。
+                for (const item of batch) if (watchers.delete(item)) {
+                    void tasks.read(item.taskId, item.signal).then((task) => {
+                        if (task.status !== "running" || task.revision !== item.revision) item.resolve(task);
+                        else if (!item.eventWake) item.reject(error);
+                        // 状态未变时仍可由 WS、重新聚焦或取消唤醒，避免故障期间空转。
+                    }, item.reject);
+                }
             }
         } finally {
             polling = undefined;
@@ -61,10 +69,10 @@ async function pollChanges() {
     }
 }
 
-async function waitForChange(task: ModelTask, signal?: AbortSignal) {
+async function waitForChange(task: ModelTask, signal?: AbortSignal, eventWake = false) {
     signal?.throwIfAborted();
     const { promise, resolve, reject } = Promise.withResolvers<ModelTask>();
-    const watcher = { taskId: task.taskId, revision: task.revision, resolve, reject };
+    const watcher = { taskId: task.taskId, revision: task.revision, signal, eventWake, resolve, reject };
     watchers.add(watcher);
     const abort = () => {
         watchers.delete(watcher);
@@ -80,29 +88,49 @@ const tasks: NonNullable<ModelAdapter["tasks"]> = {
     read(taskId, signal) {
         return readTaskResponse(`/api/models/task/${encodeURIComponent(taskId)}`, { signal });
     },
-    async wait(taskId, { signal, onText, resume, target, onTerminalFailure } = {}) {
-        let snapshot = await tasks.read(taskId, signal);
-        assertModelTaskTarget(snapshot, taskId, target);
-        if (resume && snapshot.status === "paused") {
-            signal?.throwIfAborted();
-            await taskRequest(`/api/models/task/${encodeURIComponent(taskId)}/resume`, { method: "POST", signal });
-            snapshot = await tasks.read(taskId, signal);
-        }
-        let previousText: string | undefined;
-        for (;;) {
-            signal?.throwIfAborted();
+    async wait(taskId, { signal, onText, onSnapshot, resume, target, onTerminalFailure } = {}) {
+        // 先监听再读。事件与读取交错时保留核对意图，只撤销本次等待，不停止模型任务。
+        let changed = false;
+        let waiting: AbortController | undefined;
+        const unsubscribe = subscribeLocalTasks((id) => {
+            if (id && id !== taskId) return;
+            changed = true;
+            waiting?.abort();
+        });
+        try {
+            let snapshot = await tasks.read(taskId, signal);
             assertModelTaskTarget(snapshot, taskId, target);
-            if (snapshot.text !== undefined && snapshot.text !== previousText) {
-                previousText = snapshot.text;
-                onText?.(snapshot.text, snapshot);
+            if (resume && snapshot.status === "paused") {
+                signal?.throwIfAborted();
+                await taskRequest(`/api/models/task/${encodeURIComponent(taskId)}/resume`, { method: "POST", signal });
+                snapshot = await tasks.read(taskId, signal);
             }
-            if (snapshot.status === "completed") return snapshot;
-            if (snapshot.status !== "running") {
-                if (snapshot.status === "failed" || snapshot.status === "interrupted" || snapshot.status === "cancelled") onTerminalFailure?.(snapshot);
-                throw new ModelExecutionError(snapshot.code!, snapshot.message);
+            let previousText: string | undefined;
+            for (;;) {
+                signal?.throwIfAborted();
+                assertModelTaskTarget(snapshot, taskId, target);
+                onSnapshot?.(snapshot);
+                if (snapshot.text !== undefined && snapshot.text !== previousText) {
+                    previousText = snapshot.text;
+                    onText?.(snapshot.text, snapshot);
+                }
+                if (snapshot.status === "completed") return snapshot;
+                if (snapshot.status !== "running") {
+                    if (snapshot.status === "failed" || snapshot.status === "interrupted" || snapshot.status === "cancelled") onTerminalFailure?.(snapshot);
+                    throw new ModelExecutionError(snapshot.code!, snapshot.message);
+                }
+                if (!changed) {
+                    waiting = new AbortController();
+                    try { snapshot = await waitForChange(snapshot, signal ? AbortSignal.any([signal, waiting.signal]) : waiting.signal, true); }
+                    catch (error) { if (!changed) throw error; }
+                    finally { waiting = undefined; }
+                }
+                if (changed) {
+                    changed = false;
+                    snapshot = await tasks.read(taskId, signal);
+                }
             }
-            snapshot = await waitForChange(snapshot, signal);
-        }
+        } finally { unsubscribe(); }
     },
     async cancel(taskId, target, signal) {
         if (target) {
@@ -167,7 +195,7 @@ export function createHttpModels(): ModelAdapter {
                     return { id: taskId } as T;
                 }
                 const snapshot = await tasks.wait(taskId, {
-                    signal: options?.signal, target: options?.target,
+                    signal: options?.signal, target: options?.target, onSnapshot: options?.onSnapshot,
                     onTerminalFailure: (task) => { reportUpstream(task); options?.onTerminal?.(); },
                     onText: (text) => options?.onEvent?.({ type: "text", text }),
                 });

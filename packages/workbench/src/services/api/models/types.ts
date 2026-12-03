@@ -2,9 +2,10 @@ import type { ModelTask, ModelTaskTarget } from "@infinite-canvas/shared/model-h
 import type { ModelCallUpstream } from "@infinite-canvas/shared/model-calls";
 import type { AudioModelRequest, ImageModelRequest, ModelExecutionConfig, ModelTextEvent, TextAgentProtocol, TextModelRequest, VideoModelRequest, VideoTaskIdentity, VideoTaskQuery } from "@infinite-canvas/shared/model-execution";
 
-export type ModelRequestOptions = { signal?: AbortSignal; taskId?: string; target?: ModelTaskTarget; beforeSubmit?: () => Promise<void>; onTaskSubmission?: (receipt: Promise<ModelTask>) => void; onTerminal?: () => void; onUpstream?: (entry: ModelCallUpstream) => void };
+export type ModelRequestOptions = { signal?: AbortSignal; taskId?: string; target?: ModelTaskTarget; beforeSubmit?: () => Promise<void>; onSnapshot?: (snapshot: ModelTask) => void; onTaskSubmission?: (receipt: Promise<ModelTask>) => void; onTerminal?: () => void; onUpstream?: (entry: ModelCallUpstream) => void };
 type ModelTaskWaitOptions = {
     signal?: AbortSignal;
+    onSnapshot?: (snapshot: ModelTask) => void;
     onText?: (text: string, snapshot: ModelTask) => void;
     resume?: boolean;
     target?: ModelTaskTarget;

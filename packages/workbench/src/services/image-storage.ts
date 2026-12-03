@@ -102,7 +102,7 @@ export async function fetchImageBlob(url: string, options?: ImageReadOptions) {
     }
 }
 
-function loadImageMeta(url: string, options?: ImageReadOptions, timeoutMs = IMAGE_DECODE_TIMEOUT_MS) {
+export function loadImageMeta(url: string, options?: ImageReadOptions, timeoutMs = IMAGE_DECODE_TIMEOUT_MS) {
     return new Promise<{ width: number; height: number } | null>((resolve, reject) => {
         if (options?.signal?.aborted) return reject(abortReason(options.signal));
         const image = new Image();
@@ -122,6 +122,7 @@ function loadImageMeta(url: string, options?: ImageReadOptions, timeoutMs = IMAG
             window.clearTimeout(timer);
             image.onload = null;
             image.onerror = null;
+            image.removeAttribute("src");
             reject(abortReason(options!.signal!));
         };
         const timer = window.setTimeout(() => finish(null), timeoutMs);

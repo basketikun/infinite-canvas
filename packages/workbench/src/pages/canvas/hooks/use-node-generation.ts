@@ -20,6 +20,7 @@ import { getNodeDefinition, getNodeSpec, readNodeResource } from "@workbench/lib
 import { registerCanvasNodeAsset } from "@workbench/lib/canvas/register-canvas-asset";
 import { useCanvasTasks } from "../use-canvas-tasks";
 import { models } from "@workbench/services/api/models/runtime";
+import { subscribeLocalTasks } from "@workbench/services/api/models/task-events";
 import { requestEdit, requestGeneration, requestImageQuestion } from "@workbench/services/api/image";
 import { requestAudioGeneration } from "@workbench/services/api/audio";
 import { createVideoGenerationTask, isVideoTaskFailed, resolveGeneratedVideo, videoChannelFingerprint, waitForVideoGenerationTask } from "@workbench/services/api/video";
@@ -116,7 +117,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
 
     const applyImageResult = useCallback<ApplyCanvasImageResult>(async ({ nodeId, signal, taskId }, url, update, onAccepted) => {
         if (taskId && !task.canApply(taskId, nodeId, signal)) throw new ModelExecutionError("MODEL_TASK_CONFLICT");
-        const image = await prepareImage(url, signal);
+        const image = await prepareImage(url, signal, task.imageAsset(taskId));
         signal.throwIfAborted();
         const revision = session.getSnapshot().revision;
         try {
@@ -127,7 +128,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             // 结果已入图后，发布通知抛错也算受理。
             if (session.getSnapshot().revision !== revision) onAccepted();
         }
-    }, [applyResult, session, task.applied, task.canApply]);
+    }, [applyResult, session, task.applied, task.canApply, task.imageAsset]);
 
     useEffect(() => () => {
         generationRequestsRef.current.forEach(({ controller, release }) => { release(); controller.abort(); });
@@ -315,15 +316,20 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
 
     useEffect(() => {
         if (models.tasks) {
-            for (const node of nodesRef.current) {
-                const bindings = node.metadata?.tasks?.filter((binding) => isCanvasTaskBinding(projectId, node, binding));
-                if (!bindings?.length) continue;
-                const controller = startGenerationRequest(node.id, bindings[0].sourceId);
-                void task.restore({ ...node, metadata: { ...node.metadata, tasks: bindings } }, controller).catch((error) => {
-                    if (!controller.signal.aborted) toast.error(generationErrorMessage(error), workbenchMessageOptions.error);
-                }).finally(() => finishGenerationRequest(node.id, controller));
-            }
-            return;
+            const recover = (taskId?: string, imagesOnly = true) => {
+                if (session.signal.aborted) return;
+                for (const node of session.getSnapshot().nodes) {
+                    if (imagesOnly && node.type !== CanvasNodeType.Image || generationRequestsRef.current.has(node.id)) continue;
+                    const bindings = node.metadata?.tasks?.filter((binding) => isCanvasTaskBinding(projectId, node, binding));
+                    if (!bindings?.length || taskId && !bindings.some((binding) => binding.taskId === taskId)) continue;
+                    const controller = startGenerationRequest(node.id, bindings[0].sourceId);
+                    void task.restore({ ...node, metadata: { ...node.metadata, tasks: bindings } }, controller).catch((error) => {
+                        if (!controller.signal.aborted) toast.error(generationErrorMessage(error), workbenchMessageOptions.error);
+                    }).finally(() => finishGenerationRequest(node.id, controller));
+                }
+            };
+            recover(undefined, false);
+            return subscribeLocalTasks(recover);
         }
         const recover = () => {
             for (const node of session.getSnapshot().nodes) {
