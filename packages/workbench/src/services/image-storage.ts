@@ -102,7 +102,7 @@ export async function fetchImageBlob(url: string, options?: ImageReadOptions) {
     }
 }
 
-export function loadImageMeta(url: string, options?: ImageReadOptions, timeoutMs = IMAGE_DECODE_TIMEOUT_MS) {
+function loadImageMeta(url: string, options?: ImageReadOptions, timeoutMs = IMAGE_DECODE_TIMEOUT_MS) {
     return new Promise<{ width: number; height: number } | null>((resolve, reject) => {
         if (options?.signal?.aborted) return reject(abortReason(options.signal));
         const image = new Image();

@@ -117,7 +117,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
 
     const applyImageResult = useCallback<ApplyCanvasImageResult>(async ({ nodeId, signal, taskId }, url, update, onAccepted) => {
         if (taskId && !task.canApply(taskId, nodeId, signal)) throw new ModelExecutionError("MODEL_TASK_CONFLICT");
-        const image = await prepareImage(url, signal, task.imageAsset(taskId));
+        const image = await prepareImage(url, signal);
         signal.throwIfAborted();
         const revision = session.getSnapshot().revision;
         try {
@@ -128,7 +128,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             // 结果已入图后，发布通知抛错也算受理。
             if (session.getSnapshot().revision !== revision) onAccepted();
         }
-    }, [applyResult, session, task.applied, task.canApply, task.imageAsset]);
+    }, [applyResult, session, task.applied, task.canApply]);
 
     useEffect(() => () => {
         generationRequestsRef.current.forEach(({ controller, release }) => { release(); controller.abort(); });

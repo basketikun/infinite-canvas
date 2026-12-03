@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { assertModelTaskTarget, ModelExecutionError, modelAssetUrl, type ModelAsset, type ModelTask, type ModelTaskTarget } from "@infinite-canvas/shared/model-http";
+import { assertModelTaskTarget, ModelExecutionError, modelAssetUrl, type ModelTask, type ModelTaskTarget } from "@infinite-canvas/shared/model-http";
 import { CanvasNodeType, isCanvasTaskBinding, type CanvasNodeData, type CanvasNodeMetadata, type CanvasTaskBinding } from "@infinite-canvas/shared/canvas/schema/canvas";
 import { imageMetadata, audioMetadata, videoMetadata } from "@workbench/lib/canvas/canvas-node-factory";
 import { fitNodeSize } from "@workbench/lib/canvas/canvas-node-size";
@@ -15,7 +15,7 @@ import { reportImageTask, clearImageTask } from "@workbench/stores/canvas/use-im
 import { registerCanvasNodeAsset } from "@workbench/lib/canvas/register-canvas-asset";
 
 type Binding = CanvasTaskBinding;
-type LiveTask = { binding: Binding; signal: AbortSignal; owner: AbortSignal; slot?: AbortController; image?: ModelAsset; terminal: boolean; restoring: boolean; submission?: Promise<ModelTask> };
+type LiveTask = { binding: Binding; signal: AbortSignal; owner: AbortSignal; slot?: AbortController; terminal: boolean; restoring: boolean; submission?: Promise<ModelTask> };
 
 function targetOf({ projectId, nodeId, slotId }: Binding): ModelTaskTarget {
     return { page: "canvas", projectId, nodeId, slotId };
@@ -38,7 +38,7 @@ async function resultMetadata(session: CanvasSession, task: ModelTask, signal: A
     if (task.action === "image") {
         const asset = Array.isArray(task.result) && task.result[0];
         if (!asset || asset.collection !== "images" || !asset.key) throw new ModelExecutionError("MODEL_RESULT_MISSING");
-        const image = await prepareImage(modelAssetUrl(asset), signal, asset);
+        const image = await prepareImage(modelAssetUrl(asset), signal);
         return { ...imageMetadata(image), content: "" };
     }
     const asset = task.result;
@@ -170,7 +170,6 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
             onSnapshot: (snapshot) => {
                 assertOwned(binding, signal);
                 reportImageTask(snapshot);
-                if (snapshot.action === "image" && Array.isArray(snapshot.result)) item.image = snapshot.result[0];
             },
             onTaskSubmission: (receipt) => { item.submission = receipt; },
             onTerminal: () => { item.terminal = true; },
@@ -291,6 +290,5 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
         for (const result of results) if (result.status === "rejected") throw result.reason;
         return results.some((result) => result.status === "fulfilled" && result.value);
     }
-    const imageAsset = (taskId?: string) => taskId ? live.current.get(taskId)?.image : undefined;
-    return { options, finish, restore, stop, canApply, applied, imageAsset };
+    return { options, finish, restore, stop, canApply, applied };
 }

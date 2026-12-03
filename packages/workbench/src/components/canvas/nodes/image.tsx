@@ -30,8 +30,7 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
     const hasImage = resource?.kind === "image";
     const info = showImageInfo && hasImage ? <ImageInfoBar node={node} /> : null;
     const [failedPreview, setFailedPreview] = useState<string>();
-    const directUrl = hasImage && resource.storageKey && storage.kind === "server" && node.metadata?.generationType ? `/api/assets/images/${encodeURIComponent(resource.storageKey)}` : undefined;
-    useEffect(() => { if (hasImage && !directUrl) void loadImagePreview(resource.storageKey); }, [hasImage, directUrl, resource?.storageKey]);
+    useEffect(() => { if (hasImage) void loadImagePreview(resource.storageKey); }, [hasImage, resource?.storageKey]);
     const run = async (action: () => Promise<unknown>) => {
         try { await action(); } catch (error) {
             if (!ctx.scope.signal.aborted && !(error instanceof PluginError && ["PLUGIN_INACTIVE", "PLUGIN_SCOPE_CLOSED", "PLUGIN_PROJECT_CHANGED"].includes(error.code))) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error);
@@ -64,7 +63,7 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
     const isBatchRoot = batchCount > 1;
     const primaryImageId = node.metadata?.primaryImageId || images[0]?.id;
     const primaryImage = images.find((image) => image.id === primaryImageId);
-    const primarySource = hasImage ? previewUrlFor(resource.storageKey) ?? directUrl : undefined;
+    const primarySource = hasImage ? previewUrlFor(resource.storageKey) : undefined;
 
     let content;
     if (!isBatchRoot && node.metadata?.status === "loading") content = <ImageSlotStatus node={node} image={primaryImage} />;
@@ -139,8 +138,7 @@ function ExpandedImageCard({ node, image, index, scope, onView, onSetPrimary, on
     const resource = readNodeResource(node, "render", scope, image.id);
     const hasImage = resource?.kind === "image";
     const [failedPreview, setFailedPreview] = useState<string>();
-    const directUrl = hasImage && resource.storageKey && storage.kind === "server" && node.metadata?.generationType ? `/api/assets/images/${encodeURIComponent(resource.storageKey)}` : undefined;
-    useEffect(() => { if (hasImage && !directUrl) void loadImagePreview(resource.storageKey); }, [hasImage, directUrl, resource?.storageKey]);
+    useEffect(() => { if (hasImage) void loadImagePreview(resource.storageKey); }, [hasImage, resource?.storageKey]);
     useSyncExternalStore(subscribeImagePreviews, getImagePreviewRevision);
     const count = node.metadata?.images?.length || 0;
     const columns = Math.min(count, 4);
@@ -151,7 +149,7 @@ function ExpandedImageCard({ node, image, index, scope, onView, onSetPrimary, on
     const row = Math.floor(slot / columns);
     const x = column * (node.width + 18);
     const y = (row - rows + 1) * (node.height + 18);
-    const source = hasImage ? previewUrlFor(resource.storageKey) ?? directUrl : undefined;
+    const source = hasImage ? previewUrlFor(resource.storageKey) : undefined;
 
     return (
         <div
