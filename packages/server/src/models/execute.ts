@@ -15,20 +15,28 @@ type TaskOptions = { taskId?: string; remote?: RemoteVideo; onUpstream?: (entry:
 
 /** 每条响应独立上报累计值。全部响应都有可用长度时才给出合计长度。 */
 function trackDownloads(publish: (progress: ModelDownload) => void) {
+    let phase: ModelDownload["phase"] = "response";
     let received = 0, total = 0, unknown = 0;
-    return () => {
+    return (stage: ModelDownload["phase"] = "response") => {
+        if (stage !== phase) {
+            // 脚本的延迟回调不能使进度倒退到模型响应阶段。
+            if (stage === "response") return () => {};
+            phase = stage;
+            received = total = unknown = 0;
+            publish({ phase, receivedBytes: 0 });
+        }
         let lastReceived = 0, lastTotal: number | undefined;
         unknown++;
-        if (received > 0) publish({ receivedBytes: received });
+        if (received > 0) publish({ phase, receivedBytes: received });
         return (bytes: number, length?: number) => {
-            if (!Number.isSafeInteger(bytes) || bytes <= lastReceived) return;
+            if (stage !== phase || !Number.isSafeInteger(bytes) || bytes <= lastReceived) return;
             received += bytes - lastReceived;
             lastReceived = bytes;
             const known = length !== undefined && Number.isSafeInteger(length) && length >= bytes ? length : undefined;
             unknown += Number(known === undefined) - Number(lastTotal === undefined);
             total += (known ?? 0) - (lastTotal ?? 0);
             lastTotal = known;
-            publish({ receivedBytes: received, ...(unknown === 0 && { totalBytes: total }) });
+            publish({ phase, receivedBytes: received, ...(unknown === 0 && { totalBytes: total }) });
         };
     };
 }
@@ -100,7 +108,7 @@ export async function executeModel(storage: FsStorage, request: LocalModelReques
             let blob: Blob;
             try {
                 blob = startDownload && typeof source === "string" && /^https?:\/\//i.test(source)
-                    ? await fetchBlob(source, signal, startDownload())
+                    ? await fetchBlob(source, signal, startDownload("result"))
                     : await toBlob(source);
             } catch { signal.throwIfAborted(); throw new ModelExecutionError("MODEL_RESULT_MISSING"); }
             if (!blob.size || blob.type.includes("json") || blob.type.startsWith("text/")) throw new ModelExecutionError("MODEL_RESULT_MISSING");
@@ -108,7 +116,7 @@ export async function executeModel(storage: FsStorage, request: LocalModelReques
             signal.throwIfAborted();
             const file = files[index];
             await storage.saveAsset(collection, file.key, Readable.from(bytes), blob.type, "models");
-            return { ...file, mimeType: blob.type, bytes: bytes.length };
+            return { ...file, mimeType: blob.type };
         }));
         signal.throwIfAborted();
         return results.map((item) => {
