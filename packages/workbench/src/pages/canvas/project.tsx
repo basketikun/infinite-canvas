@@ -63,7 +63,7 @@ import { registerCanvasClipboard } from "@workbench/lib/canvas/clipboard";
 import { registerCanvasClear } from "@workbench/lib/canvas/canvas-clear";
 import { registerCanvasViewCommands } from "@workbench/lib/canvas/canvas-view-commands";
 import { getGroupResourceNodes, getNodeMediaResource, isCanvasReferenceNode } from "@workbench/lib/canvas/canvas-resource-references";
-import { canvasNeighbors } from "@workbench/lib/canvas/graph-index";
+import { canvasGroupMembers, canvasNeighbors } from "@workbench/lib/canvas/graph-index";
 import { canGroupSelectedNodes, canUngroupSelectedNodes, findContainingGroupId, findGroupDropTarget, snapNodesIntoGroup } from "@infinite-canvas/shared/canvas/ops/groups";
 import { getConnectionTargetAnchor, normalizeConnection } from "@workbench/lib/canvas/canvas-node-geometry";
 import {
@@ -503,7 +503,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
 
         const addNode = (nodeId: string) => {
             nodeIds.add(nodeId);
-            if (nodeById.get(nodeId)?.type === CanvasNodeType.Group) nodes.forEach((node) => node.metadata?.groupId === nodeId && nodeIds.add(node.id));
+            if (nodeById.get(nodeId)?.type === CanvasNodeType.Group) canvasGroupMembers(nodes, nodeId).forEach((member) => nodeIds.add(member.id));
         };
         addNode(activeNodeId);
         connections.forEach((connection) => {
@@ -764,9 +764,10 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
                     });
                     const targetGroup = findGroupDropTarget(movedIds, moved);
                     if (targetGroup) return { ...document, nodes: snapNodesIntoGroup(movedIds, moved, targetGroup) };
+                    const groups = moved.filter((node) => node.type === CanvasNodeType.Group);
                     return { ...document, nodes: moved.map((node) => {
                         if (!movedIds.has(node.id) || node.type === CanvasNodeType.Group) return node;
-                        const groupId = findContainingGroupId(node, moved);
+                        const groupId = groups.length ? findContainingGroupId(node, groups) : undefined;
                         if (node.metadata?.groupId === groupId) return node;
                         return { ...node, metadata: { ...node.metadata, groupId } };
                     }) };
