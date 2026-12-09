@@ -117,3 +117,15 @@
 - 画布聊天记录按项目和会话通过 StorageAdapter 保存，Web 使用浏览器 localforage，本地模式使用工作区目录；工具调用固定绑定发起网页与项目，切换项目或手动停止时中断当前对话，不能改投其他画布。外部 MCP 断开不影响内置聊天。
 - 开发插件每次构建与重新加载都要使用最新构建产物，客户端代码、名称说明、介绍和图标同步更新，禁止混用新代码与旧文件。
 - 本地启动或浏览器验收时不要关闭用户已经打开的浏览器窗口或标签页；需要自动化验证时使用独立测试页面，避免打断用户当前页面和对话状态。
+
+
+## Tokenhub 分支约定
+
+本 fork 的纯 Web 版接入 Tokenhub（Sub2API，`https://tokenhub.junly.top`），相关约定：
+
+- 登录校验、会话与密钥同步代码放在 `packages/workbench/src/tokenhub/`，入口 `apps/web/src/main.tsx` 必须先 `bootstrapSub2ApiSession()` 再动态加载工作台。
+- 浏览器存储按用户隔离：`setStorageScope` 必须在任何存储模块求值之前调用，库名与 localStorage key 通过 `scopedStorageName` 生成；CLI 与桌面版不调用它，行为不变。
+- 渠道只允许 Tokenhub：默认渠道、地址栏导入与配置文件导入都经 `isTokenhubUrl` 过滤；密钥在分组一级，用「同步密钥」从账户拉取。
+- 纯 Web 版状态栏按钮通过 `registerTokenhubAccountActions` 过滤，不要直接改 `builtin-application-actions.tsx`，以免与上游冲突。
+- 子路径部署依赖 `VITE_BASE`，静态资源用 `import.meta.env.BASE_URL`，不要写死以 `/` 开头的资源路径。
+- 开发模式经 `/sub2api-proxy` 转发 Tokenhub 请求，生产构建不包含该代理。

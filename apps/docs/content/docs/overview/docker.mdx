@@ -91,3 +91,8 @@ docker run -d -p 3000:3000 \
 <Callout type="warn">
 请只在你自己的站点上配置统计 ID，不要把 ID 提交进仓库；fork 或自托管本项目的用户默认不会产生任何统计。
 </Callout>
+
+
+## 子路径部署
+
+构建时设置 `VITE_BASE`（如 `/canvas/`）后，把 `apps/web/dist` 放到对应目录即可；nginx 需要把该路径下找不到的地址回退到 `index.html`。Tokenhub 地址用 `VITE_SUB2API_BASE_URL` 和 `VITE_TOKENHUB_LOGIN_URL` 覆盖，默认 `https://tokenhub.junly.top`。

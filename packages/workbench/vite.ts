@@ -66,7 +66,11 @@ export function workbenchViteConfig(rootUrl: URL) {
         css: { postcss: { plugins: [tailwindcss()] } },
         base: process.env.VITE_BASE || "/",
         // 按实际请求转换，避免停止服务时等待已被取消的后台预转换。
-        server: { preTransformRequests: false },
+        server: {
+            preTransformRequests: false,
+            // 本地开发转发 Tokenhub，避免浏览器跨域；生产构建不包含此代理。
+            proxy: { "/sub2api-proxy": { target: process.env.VITE_SUB2API_BASE_URL || "https://tokenhub.junly.top", changeOrigin: true, secure: true, rewrite: (path) => path.replace(/^\/sub2api-proxy/, "") } },
+        },
         plugins: [react(), localPluginsManifest()],
         resolve: {
             dedupe: ["react", "react-dom"],
