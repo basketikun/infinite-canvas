@@ -1,6 +1,12 @@
-import { startBrowser } from "@infinite-canvas/workbench/startup/browser";
+import { bootstrapSub2ApiSession } from "@infinite-canvas/workbench/tokenhub/session";
 
-void startBrowser().then(() => import("./bootstrap")).catch((error) => {
+// 先校验 Tokenhub 登录，通过后再动态加载工作台。
+void bootstrapSub2ApiSession().then(async (ok) => {
+    if (!ok) return;
+    const { startBrowser } = await import("@infinite-canvas/workbench/startup/browser");
+    await startBrowser();
+    await import("./bootstrap");
+}).catch((error) => {
     console.error("[web] startup failed", error);
     const root = document.getElementById("root")!;
     root.textContent = "暂时无法打开画布。请确认浏览器允许保存网站数据，然后重试。";

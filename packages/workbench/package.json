@@ -73,6 +73,7 @@
     "./startup/*": "./src/startup/*.ts",
     "./services/*": "./src/services/*.ts",
     "./lib/*": "./src/lib/*.ts",
-    "./constant/*": "./src/constant/*.ts"
+    "./constant/*": "./src/constant/*.ts",
+    "./tokenhub/*": "./src/tokenhub/*.ts"
   }
 }
