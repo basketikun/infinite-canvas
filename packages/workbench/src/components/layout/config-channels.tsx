@@ -1,12 +1,16 @@
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, KeyRound, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
 import { toast } from "sonner";
 import type { ModelChannel } from "@infinite-canvas/shared/channels";
 import { channelSponsors, type ChannelSponsor } from "@workbench/constant/channel-sponsors";
 import { createModelChannel, createModelGroup, normalizeChannelModels, updateChannels, useConfigStore } from "@workbench/stores/use-config-store";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
+import { isTokenhubUrl, SUB2API_BASE_URL } from "@workbench/tokenhub/sub2api";
+import { syncTokenhubChannel } from "@workbench/tokenhub/keys";
+import { useUserStore } from "@workbench/tokenhub/use-user-store";
 import { ChannelEditorPanel } from "./channel-editor-panel";
 import { ChannelRemoveConfirmation } from "./channel-remove-confirmation";
 import styles from "./app-config-modal.module.css";
@@ -31,7 +35,7 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
         saveChannels(useConfigStore.getState().config.channels.map((item) => item.id === channel.id ? next : item));
     };
     const addChannel = () => {
-        const channel = createModelChannel({ name: `渠道 ${channels.length + 1}` });
+        const channel = createModelChannel({ name: `渠道 ${channels.length + 1}`, baseUrl: SUB2API_BASE_URL });
         saveChannels([...channels, channel]);
         useConfigStore.setState({ configSelection: { tab: "builtin:channels", channelId: channel.id, groupId: channel.groups[0]?.id } });
     };
@@ -87,8 +91,9 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
                 {selectedChannel ? <div className="settings-network generation-workspace-controls shrink-0 border-b border-(--channel-line) p-4">
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
                         <label className="grid min-w-0 gap-1.5 text-xs font-medium">渠道名称<Input className="settings-network-field text-sm! font-normal!" value={selectedChannel.name} onChange={(event) => updateChannel({ ...selectedChannel, name: event.target.value })} /></label>
-                        <label className="grid min-w-0 gap-1.5 text-xs font-medium">服务地址<Input className="settings-network-field text-sm! font-normal!" value={selectedChannel.baseUrl} onChange={(event) => updateChannel({ ...selectedChannel, baseUrl: event.target.value })} placeholder="https://api.example.com" /></label>
+                        <label className="grid min-w-0 gap-1.5 text-xs font-medium">服务地址<Input className="settings-network-field text-sm! font-normal!" value={selectedChannel.baseUrl} onChange={(event) => updateChannel({ ...selectedChannel, baseUrl: event.target.value })} placeholder="https://api.example.com" disabled={isTokenhubUrl(selectedChannel.baseUrl)} /></label>
                     </div>
+                    {isTokenhubUrl(selectedChannel.baseUrl) ? <div className="mt-3 flex items-center justify-between gap-3"><span className="text-xs text-(--channel-secondary)">Tokenhub 渠道的服务地址固定为 {SUB2API_BASE_URL}</span><SyncTokenhubKeysButton /></div> : null}
                 </div> : null}
                 {!newChannel ? <div data-channel-navigation className="settings-network generation-workspace-controls shrink-0 border-b border-(--channel-line) p-3 lg:hidden">
                     <div className="mb-2 flex items-center justify-between text-xs"><span>Key 分组</span><Button type="button" variant="ghost" size="xs" className="w-6 px-0!" aria-label="新增分组" disabled={!selectedChannel} onClick={() => addGroup(selectedChannel!)}><Plus aria-hidden className="size-3.5" /></Button></div>
@@ -115,7 +120,7 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
                     </div> : null}
                     <div className="min-h-0 min-w-0 flex-1">
                         {selectedChannel ? <ChannelEditorPanel key={`${selectedChannel.id}:${groupId ?? ""}`} channel={selectedChannel} groupId={groupId} onChange={updateChannel} newChannel={newChannel}
-                            sponsors={newChannel ? <ChannelSponsorPicker onPick={applySponsor} /> : undefined} /> : <div className="flex h-full flex-col">
+                            sponsors={newChannel && !isTokenhubUrl(selectedChannel.baseUrl) ? <ChannelSponsorPicker onPick={applySponsor} /> : undefined} /> : <div className="flex h-full flex-col">
                             <h2 className="m-0 flex h-14 shrink-0 items-center border-b border-(--channel-line) px-4 text-sm font-semibold">模型</h2>
                             <div className="flex flex-1 items-center justify-center px-6 text-sm text-muted-foreground">选择渠道和分组，管理模型及调用方式。</div>
                         </div>}
@@ -124,6 +129,27 @@ export function ConfigChannels({ signal }: { signal: AbortSignal }) {
             </div>
         </div>
     </div>;
+}
+
+function SyncTokenhubKeysButton() {
+    const token = useUserStore((state) => state.session?.token);
+    const [syncing, setSyncing] = useState(false);
+    const sync = async () => {
+        if (!token || syncing) return;
+        setSyncing(true);
+        try {
+            const current = useConfigStore.getState().config.channels;
+            const result = await syncTokenhubChannel(current, token);
+            await updateChannels(result.channels);
+            useConfigStore.setState({ configSelection: { tab: "builtin:channels", channelId: result.channelId, groupId: result.channels.find((channel) => channel.id === result.channelId)!.groups[0]?.id } });
+            toast.success(result.added ? `已同步 ${result.added} 个密钥` : "密钥已是最新", workbenchMessageOptions.success);
+        } catch {
+            toast.error("同步 Tokenhub 密钥失败，请稍后重试。", workbenchMessageOptions.error);
+        } finally {
+            setSyncing(false);
+        }
+    };
+    return <Button type="button" variant="ghost" size="xs" disabled={!token || syncing} onClick={() => void sync()}><KeyRound aria-hidden className="size-3.5" />{syncing ? "同步中…" : "同步密钥"}</Button>;
 }
 
 function ChannelSponsorPicker({ onPick }: { onPick: (sponsor: ChannelSponsor) => void }) {

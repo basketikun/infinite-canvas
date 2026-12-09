@@ -9,6 +9,7 @@ import { updateChannels, channelWrites, useConfigStore, type AiConfig } from "@w
 import { workspaceConfigWrites, saveWorkspaceConfig } from "@workbench/stores/use-workspace-config-store";
 import { usePromptSourceStore, type PromptSourceSchedule } from "@workbench/stores/use-prompt-source-store";
 import type { PromptSource } from "@workbench/services/api/prompt-source-presets";
+import { isTokenhubUrl } from "@workbench/tokenhub/sub2api";
 
 type AppConfigFile = {
     app: "infinite-canvas";
@@ -44,7 +45,8 @@ export async function importAppConfig(file: File) {
     if (data.app !== "infinite-canvas" || data.version !== 7 || !data.config || !data.syncConnections || !data.objectStorage || !data.promptSources || !Array.isArray(data.callScripts?.scripts) || !Array.isArray(data.callScripts.removedBuiltinIds)) throw new Error("配置文件格式不正确");
     const workspace = workspaceConfigSchema.safeParse({ syncConnections: data.syncConnections, objectStorage: data.objectStorage });
     if (!workspace.success) throw new Error("配置文件格式不正确");
-    const config = data.config;
+    const config = { ...data.config, channels: data.config.channels.filter((channel) => isTokenhubUrl(channel.baseUrl)) };
+    if (!config.channels.length && data.config.channels.length) throw new Error("导入失败：只允许导入 Tokenhub 的渠道配置");
     await Promise.all([channelWrites.flush(), workspaceConfigWrites.flush()]);
     const { scripts, removedBuiltinIds } = data.callScripts;
     await updateCallScripts(() => ({ scripts, removedBuiltinIds }));

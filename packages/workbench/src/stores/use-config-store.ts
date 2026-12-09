@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { createSettingsWriter } from "@workbench/utils/settings-writer";
 import { scopedStorageName } from "@workbench/utils/storage-scope";
+import { isTokenhubUrl, SUB2API_BASE_URL } from "@workbench/tokenhub/sub2api";
 import { channels } from "@workbench/services/channels/runtime";
 import { defaultCallScriptId } from "@workbench/lib/model-utils";
 import { defaultGenerationOptions, normalizeGenerationOptions, type GenerationOptions } from "@workbench/lib/generation-options";
@@ -61,7 +62,7 @@ export const defaultConfig: AiConfig = {
     channelMode: "local",
     baseUrl: OPENAI_BASE_URL,
     apiKey: "",
-    channels: [{ id: "default", name: "默认渠道", baseUrl: "", groups: [] }],
+    channels: [{ id: "default", name: "Tokenhub", baseUrl: SUB2API_BASE_URL, groups: [] }],
     model: "",
     imageModel: "",
     videoModel: "",
@@ -295,7 +296,7 @@ async function importChannelFromUrl() {
     const params = new URLSearchParams(location.search);
     const baseUrl = (params.get("baseUrl") ?? params.get("baseurl"))?.replace(/\/+$/, "");
     const apiKey = params.get("apiKey") ?? params.get("apikey");
-    if (!baseUrl) return;
+    if (!baseUrl || !isTokenhubUrl(baseUrl)) return;
     ["baseUrl", "baseurl", "apiKey", "apikey"].forEach((key) => params.delete(key));
     history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`);
     if (apiKey) toast.warning("温馨提示：您的密钥出现在了网页地址中，建议使用完后轮换密钥，避免泄漏。", { ...workbenchMessageOptions.warning, duration: 15000 });
