@@ -1,9 +1,10 @@
 import { StorageError } from "@infinite-canvas/shared/storage-data";
+import { scopedStorageName } from "./storage-scope";
 
-/** 1.0 起使用独立库名，不读取 0.x 版本留下的浏览器数据。 */
-export const appDatabase = "infinite-canvas-v1";
-export const pluginDataDatabase = "infinite-canvas-v1-plugins";
-export const pluginFilesDatabase = "infinite-canvas-v1-plugin-files";
+/** 1.0 起使用独立库名，不读取 0.x 版本留下的浏览器数据；纯 Web 登录后库名带用户后缀。 */
+export const appDatabase = scopedStorageName("infinite-canvas-v1");
+export const pluginDataDatabase = scopedStorageName("infinite-canvas-v1-plugins");
+export const pluginFilesDatabase = scopedStorageName("infinite-canvas-v1-plugin-files");
 
 /** 只打开已经建立的数据库，避免读取操作创建空库。 */
 export function openDatabase(name: string) {

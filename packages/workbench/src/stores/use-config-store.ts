@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import { toast } from "sonner";
 
 import { createSettingsWriter } from "@workbench/utils/settings-writer";
+import { scopedStorageName } from "@workbench/utils/storage-scope";
 import { channels } from "@workbench/services/channels/runtime";
 import { defaultCallScriptId } from "@workbench/lib/model-utils";
 import { defaultGenerationOptions, normalizeGenerationOptions, type GenerationOptions } from "@workbench/lib/generation-options";
@@ -50,7 +51,7 @@ export type AiConfig = {
     generationOptions: GenerationOptions;
 };
 
-export const CONFIG_STORE_KEY = "infinite-canvas-v1:ai_config_store";
+export const CONFIG_STORE_KEY = scopedStorageName("infinite-canvas-v1:ai_config_store");
 const GROUP_MODEL_SEPARATOR = "::";
 const OPENAI_BASE_URL = "https://api.openai.com";
 export const LOCAL_PROXY_PACKAGE = "@basketikun/canvas-proxy";

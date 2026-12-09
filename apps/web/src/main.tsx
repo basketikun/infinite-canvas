@@ -1,6 +1,6 @@
 import { bootstrapSub2ApiSession } from "@infinite-canvas/workbench/tokenhub/session";
 
-// 先校验 Tokenhub 登录，通过后再动态加载工作台。
+// 先校验 Tokenhub 登录并设置用户存储范围，再动态加载工作台，确保各存储模块读取到当前用户的库名。
 void bootstrapSub2ApiSession().then(async (ok) => {
     if (!ok) return;
     const { startBrowser } = await import("@infinite-canvas/workbench/startup/browser");

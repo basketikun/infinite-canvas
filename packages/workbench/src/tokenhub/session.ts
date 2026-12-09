@@ -1,3 +1,5 @@
+import { setStorageScope } from "@workbench/utils/storage-scope";
+
 import { getSub2ApiUser, Sub2ApiAuthError, TOKENHUB_LOGIN_URL } from "./sub2api";
 import { useUserStore, type UserSession } from "./use-user-store";
 
@@ -6,7 +8,7 @@ const AUTH_QUERY_KEYS = ["token", "user_id", "theme", "lang", "ui_mode", "src_ho
 
 /**
  * 启动前校验 Tokenhub 登录：地址栏 token 优先，其次是本标签页保存的会话。
- * 校验通过后调用方再加载工作台；失败时跳转登录页并返回 false。
+ * 校验通过后按用户设置存储范围，调用方必须在此之后再加载工作台；失败时跳转登录页并返回 false。
  */
 export async function bootstrapSub2ApiSession() {
     try {
@@ -23,6 +25,7 @@ export async function bootstrapSub2ApiSession() {
         if (["disabled", "banned", "deleted", "inactive"].includes((user.status || "").toLowerCase())) throw new Sub2ApiAuthError(403);
         const session: UserSession = { token, userId: user.id };
         sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+        setStorageScope(`u${user.id}`);
         useUserStore.getState().setSession(session, user);
         return true;
     } catch (error) {
@@ -33,7 +36,7 @@ export async function bootstrapSub2ApiSession() {
     }
 }
 
-/** 退出只清除登录会话。 */
+/** 退出只清除登录会话；浏览器数据按用户隔离保存，下次同一账户登录仍可使用。 */
 export function logoutSub2Api() {
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
     location.replace(TOKENHUB_LOGIN_URL);
