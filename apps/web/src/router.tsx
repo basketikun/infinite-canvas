@@ -23,6 +23,7 @@ export const router = createBrowserRouter([
         children: [
             { path: "/extensions/:pageId", element: <PluginPageView /> },
             { path: "/", element: <HomePage /> },
+            { path: "/index.html", element: <HomePage /> },
             { path: "/create/history", element: <CreateHistoryPage /> },
             { path: "/create", element: <CreatePage /> },
             { path: "/assets", element: <AssetsPage /> },
@@ -32,4 +33,4 @@ export const router = createBrowserRouter([
             { path: "*", element: <NotFound /> },
         ],
     },
-]);
+], { basename: import.meta.env.BASE_URL.replace(/\/$/, "") || "/" });
