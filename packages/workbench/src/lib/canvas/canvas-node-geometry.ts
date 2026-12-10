@@ -1,6 +1,28 @@
 import { CanvasNodeType, type CanvasNodeData } from "@infinite-canvas/shared/canvas/schema/canvas";
 import { type ConnectionHandle, type ViewportTransform } from "@workbench/types/canvas";
 
+const imageBatchGap = 18;
+
+export function isImageBatchExpanded(node: { type: string; metadata?: { images?: readonly unknown[]; batchExpanded?: boolean } }) {
+    return node.type === CanvasNodeType.Image && (node.metadata?.images?.length ?? 0) > 1 && node.metadata?.batchExpanded !== false;
+}
+
+export function imageBatchGrid(count: number) {
+    const columns = Math.min(count, 4);
+    return { columns, rows: Math.ceil(count / columns), gap: imageBatchGap };
+}
+
+export function getNodeDisplayBounds(node: Pick<CanvasNodeData, "position" | "width" | "height"> & Parameters<typeof isImageBatchExpanded>[0]) {
+    const { x, y } = node.position;
+    const { columns, rows, gap } = imageBatchGrid(isImageBatchExpanded(node) ? node.metadata!.images!.length : 1);
+    return {
+        left: x,
+        top: y - (rows - 1) * (node.height + gap),
+        right: x + columns * node.width + (columns - 1) * gap,
+        bottom: y + node.height,
+    };
+}
+
 export function getConnectionTargetAnchor(node: CanvasNodeData, current: ConnectionHandle) {
     return {
         x: current.handleType === "source" ? node.position.x : node.position.x + node.width,

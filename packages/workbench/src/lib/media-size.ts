@@ -9,6 +9,9 @@ export const mediaRatioOptions = [
     { value: "9:16", width: 9, height: 16 },
     { value: "21:9", width: 21, height: 9 },
     { value: "9:21", width: 9, height: 21 },
+    { value: "3:1", width: 3, height: 1 },
+    { value: "4:1", width: 4, height: 1 },
+    { value: "8:1", width: 8, height: 1 },
     { value: "auto", width: 0, height: 0 },
 ] as const;
 
@@ -29,8 +32,21 @@ export function parseAspectRatio(value: string) {
     if (!match) return null;
     const width = Number(match[1]);
     const height = Number(match[2]);
-    if (!width || !height) return null;
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
     return { width, height };
+}
+
+export function normalizeAspectRatio(value: string) {
+    const normalized = value.trim().replace(/：/g, ":").replace(/\s/g, "");
+    const ratio = parseAspectRatio(normalized);
+    if (!ratio) return null;
+    const precision = Math.max(...normalized.split(":").map((part) => part.split(".")[1]?.length || 0));
+    const width = Math.round(ratio.width * 10 ** precision);
+    const height = Math.round(ratio.height * 10 ** precision);
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) return null;
+    let a = width, b = height;
+    while (b) [a, b] = [b, a % b];
+    return `${width / a}:${height / a}`;
 }
 
 export const videoRatioOptions = [
@@ -72,38 +88,28 @@ export function inferMediaScale(size: string, storedScale?: string) {
 export function inferMediaRatio(size: string, fallback = "1:1") {
     if (!size || size === "auto") return "auto";
     if (mediaRatioOptions.some((item) => item.value === size)) return size;
-    if (parseAspectRatio(size)) return size;
-    for (const presets of Object.values(imageSizePresets)) {
-        const preset = Object.entries(presets).find(([, value]) => value === size);
+    const pixels = parsePixelSize(size);
+    if (pixels) {
+        const preset = Object.values(imageSizePresets).flatMap((presets) => Object.entries(presets)).find(([, value]) => value === size);
         if (preset) return preset[0];
+        return normalizeAspectRatio(`${pixels.width}:${pixels.height}`) || fallback;
     }
-    const pixels = parsePixelSize(size) || parseAspectRatio(size);
-    if (!pixels) return fallback;
-    const target = pixels.width / pixels.height;
-    return mediaRatioOptions
-        .filter((item) => item.value !== "auto")
-        .reduce((best, item) => {
-            const current = item.width / item.height;
-            const bestOption = mediaRatioOptions.find((option) => option.value === best);
-            const bestRatio = (bestOption?.width || 1) / Math.max(1, bestOption?.height || 1);
-            return Math.abs(current - target) < Math.abs(bestRatio - target) ? item.value : best;
-        }, fallback);
+    return normalizeAspectRatio(size) || fallback;
 }
 
 export function computeMediaSize(scale: string, ratio: string) {
     if (ratio === "auto" || !ratio) return "auto";
     const normalizedScale = normalizeMediaScale(scale);
-    if (normalizedScale === "auto") return ratio;
-    const preset = imageSizePresets[normalizedScale]?.[ratio];
+    const normalizedRatio = normalizeAspectRatio(ratio);
+    if (!normalizedRatio) return "auto";
+    if (normalizedScale === "auto") return normalizedRatio;
+    const preset = imageSizePresets[normalizedScale][ratio] || imageSizePresets[normalizedScale][normalizedRatio];
     if (preset) return preset;
-    const parsed = parseAspectRatio(ratio);
-    if (!parsed) return "auto";
-    const longSide = normalizedScale === "4k" ? 3840 : normalizedScale === "2k" ? 2048 : 1536;
-    const landscape = parsed.width >= parsed.height;
-    const width = landscape ? longSide : (longSide * parsed.width) / parsed.height;
-    const height = landscape ? (longSide * parsed.height) / parsed.width : longSide;
-    const align = (value: number) => Math.max(16, Math.round(value / 16) * 16);
-    return `${align(width)}x${align(height)}`;
+    const parsed = parseAspectRatio(normalizedRatio)!;
+    const longSide = Number.parseInt(normalizedScale) * 1024;
+    const multiplier = Math.max(1, Math.round(longSide / (Math.max(parsed.width, parsed.height) * 16))) * 16;
+    const width = parsed.width * multiplier, height = parsed.height * multiplier;
+    return Number.isSafeInteger(width) && Number.isSafeInteger(height) ? `${width}x${height}` : normalizedRatio;
 }
 
 export function readMediaDimensions(size: string, scale: string, ratio: string) {

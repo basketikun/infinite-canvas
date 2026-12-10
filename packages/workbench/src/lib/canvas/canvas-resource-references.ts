@@ -43,10 +43,19 @@ export function getMentionResourceNodes<T extends ReadonlyCanvasNode>(nodeId: st
 }
 
 export function getGenerationResourceNodes<T extends ReadonlyCanvasNode>(nodeId: string, nodes: readonly T[], connections: readonly ReadonlyCanvasConnection[], mode: "render" | "execute", binding?: ScopeBinding) {
-    return connections
-        .filter((connection) => connection.toNodeId === nodeId)
-        .map((connection) => nodes.find((node) => node.id === connection.fromNodeId))
-        .filter((node): node is T => Boolean(node && isCanvasReferenceNode(node, nodes, mode, binding)));
+    const visited = new Set([nodeId]);
+    const inputs: T[] = [];
+    function collect(id: string) {
+        for (const edge of connections) {
+            if (edge.toNodeId !== id || visited.has(edge.fromNodeId)) continue;
+            visited.add(edge.fromNodeId);
+            const node = nodes.find((item) => item.id === edge.fromNodeId);
+            if (node?.type === "config") collect(node.id);
+            else if (node && isCanvasReferenceNode(node, nodes, mode, binding)) inputs.push(node);
+        }
+    }
+    collect(nodeId);
+    return inputs;
 }
 
 function hasGroupResources(node: ReadonlyCanvasNode, nodes: readonly ReadonlyCanvasNode[], mode: "render" | "execute", binding?: ScopeBinding) {
