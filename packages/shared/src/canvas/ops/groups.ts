@@ -1,15 +1,19 @@
 import { CanvasNodeType, type CanvasNodeData, type CanvasConnection } from "../schema/canvas.js";
 
 export function nodeBounds(nodes: CanvasNodeData[]) {
-    return nodes.reduce(
-        (acc, node) => ({
-            left: Math.min(acc.left, node.position.x),
-            top: Math.min(acc.top, node.position.y),
-            right: Math.max(acc.right, node.position.x + node.width),
-            bottom: Math.max(acc.bottom, node.position.y + node.height),
-        }),
-        { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
-    );
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const node of nodes) {
+        if (node.position.x < left) left = node.position.x;
+        if (node.position.y < top) top = node.position.y;
+        const nodeRight = node.position.x + node.width;
+        const nodeBottom = node.position.y + node.height;
+        if (nodeRight > right) right = nodeRight;
+        if (nodeBottom > bottom) bottom = nodeBottom;
+    }
+    return { left, top, right, bottom };
 }
 
 function centerInside(outer: CanvasNodeData, inner: CanvasNodeData) {
@@ -24,13 +28,28 @@ function containsCenter(group: CanvasNodeData, node: CanvasNodeData) {
 }
 
 export function findGroupDropTarget(movedIds: Set<string>, nodes: CanvasNodeData[]) {
-    if (nodes.some((node) => movedIds.has(node.id) && node.type === CanvasNodeType.Group)) return null;
-    const movingNodes = nodes.filter((node) => movedIds.has(node.id) && node.type !== CanvasNodeType.Group);
+    const movingNodes: CanvasNodeData[] = [];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const node of nodes) {
+        if (!movedIds.has(node.id)) continue;
+        if (node.type === CanvasNodeType.Group) return null;
+        movingNodes.push(node);
+        if (node.position.x < minX) minX = node.position.x;
+        if (node.position.y < minY) minY = node.position.y;
+        const right = node.position.x + node.width;
+        const bottom = node.position.y + node.height;
+        if (right > maxX) maxX = right;
+        if (bottom > maxY) maxY = bottom;
+    }
     if (!movingNodes.length) return null;
     // Walk backwards instead of copying and reversing; this runs on every drag frame.
     for (let index = nodes.length - 1; index >= 0; index -= 1) {
         const group = nodes[index];
         if (group.type !== CanvasNodeType.Group || movedIds.has(group.id)) continue;
+        if (group.position.x > maxX || group.position.x + group.width < minX || group.position.y > maxY || group.position.y + group.height < minY) continue;
         if (movingNodes.some((node) => containsCenter(group, node))) return group;
     }
     return null;

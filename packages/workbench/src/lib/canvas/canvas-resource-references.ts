@@ -1,5 +1,6 @@
 import { imageReferenceLabel } from "@workbench/lib/image-reference-prompt";
 
+import { canvasGroupMembers, canvasNeighbors, canvasNodeIndex } from "@workbench/lib/canvas/graph-index";
 import { readNodeResource } from "@workbench/lib/canvas/node-registry";
 import { previewUrlFor } from "@workbench/services/image-storage";
 import { CanvasNodeType } from "@infinite-canvas/shared/canvas/schema/canvas";
@@ -36,34 +37,45 @@ export function buildNodeMentionReferences(node: ReadonlyCanvasNode, nodes: read
 }
 
 export function getMentionResourceNodes<T extends ReadonlyCanvasNode>(nodeId: string, nodes: readonly T[], connections: readonly ReadonlyCanvasConnection[], binding?: ScopeBinding) {
-    const ownInputs = expandGroupResourceNodes(getGenerationResourceNodes(nodeId, nodes, connections, "render", binding), nodes, binding);
-    if (ownInputs.length) return ownInputs;
-    const node = nodes.find((item) => item.id === nodeId);
+    const upstream = canvasNeighbors({ nodes, connections }, nodeId, "upstream", "connection") as T[];
+    if (upstream.length) {
+        const ownInputs: T[] = [];
+        const seen = new Set<string>();
+        const pushUnique = (candidate: T) => {
+            if (seen.has(candidate.id)) return;
+            seen.add(candidate.id);
+            ownInputs.push(candidate);
+        };
+        for (const source of upstream) {
+            if (source.type === CanvasNodeType.Group) {
+                for (const member of canvasGroupMembers(nodes, source.id)) {
+                    if (isResourceNode(member, "render", binding)) pushUnique(member);
+                }
+            } else if (isResourceNode(source, "render", binding)) {
+                pushUnique(source);
+            }
+        }
+        if (ownInputs.length) return ownInputs;
+    }
+    const node = canvasNodeIndex(nodes).get(nodeId)?.node as T | undefined;
     return node && isResourceNode(node, "render", binding) ? [node] : [];
 }
 
 export function getGenerationResourceNodes<T extends ReadonlyCanvasNode>(nodeId: string, nodes: readonly T[], connections: readonly ReadonlyCanvasConnection[], mode: "render" | "execute", binding?: ScopeBinding) {
-    return connections
-        .filter((connection) => connection.toNodeId === nodeId)
-        .map((connection) => nodes.find((node) => node.id === connection.fromNodeId))
-        .filter((node): node is T => Boolean(node && isCanvasReferenceNode(node, nodes, mode, binding)));
+    const upstream = canvasNeighbors({ nodes, connections }, nodeId, "upstream", "connection") as T[];
+    return upstream.filter((node) => isCanvasReferenceNode(node, nodes, mode, binding));
 }
 
 function hasGroupResources(node: ReadonlyCanvasNode, nodes: readonly ReadonlyCanvasNode[], mode: "render" | "execute", binding?: ScopeBinding) {
-    return node.type === CanvasNodeType.Group && getGroupResourceNodes(node.id, nodes, mode, binding).length > 0;
+    return node.type === CanvasNodeType.Group && canvasGroupMembers(nodes, node.id).some((member) => isResourceNode(member, mode, binding));
 }
 
 export function isCanvasReferenceNode(node: ReadonlyCanvasNode, nodes: readonly ReadonlyCanvasNode[], mode: "render" | "execute" = "render", binding?: ScopeBinding) {
     return isResourceNode(node, mode, binding) || hasGroupResources(node, nodes, mode, binding);
 }
 
-function expandGroupResourceNodes<T extends ReadonlyCanvasNode>(inputNodes: T[], nodes: readonly T[], binding?: ScopeBinding) {
-    const resources = inputNodes.flatMap((node) => (node.type === CanvasNodeType.Group ? getGroupResourceNodes(node.id, nodes, "render", binding) : [node]));
-    return [...new Map(resources.map((node) => [node.id, node])).values()];
-}
-
 export function getGroupResourceNodes<T extends ReadonlyCanvasNode>(groupId: string, nodes: readonly T[], mode: "render" | "execute" = "render", binding?: ScopeBinding) {
-    return nodes.filter((node) => node.metadata?.groupId === groupId && isResourceNode(node, mode, binding));
+    return canvasGroupMembers(nodes, groupId).filter((node) => isResourceNode(node, mode, binding));
 }
 
 function labelResourceNodes(nodes: readonly ReadonlyCanvasNode[], active: boolean, binding?: ScopeBinding) {
