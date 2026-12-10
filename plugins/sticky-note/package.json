@@ -1,0 +1,28 @@
+{
+  "name": "canvas-plugin-sticky-note",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "彩色便利贴节点：可换色、双击编辑",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@infinite-canvas/plugin-sdk": "workspace:*",
+    "@types/react": "19.1.12",
+    "lucide-react": "^1.16.0",
+    "react": "^19.2.0",
+    "typescript": "^5"
+  },
+  "files": [
+    "dist",
+    "plugin.json",
+    "icon.svg",
+    "GUIDE.md"
+  ],
+  "exports": {
+    "./client": "./dist/client.js"
+  },
+  "license": "MIT"
+}

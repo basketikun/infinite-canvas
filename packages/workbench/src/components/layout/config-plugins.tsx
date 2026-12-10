@@ -82,7 +82,7 @@ export function ConfigPlugins({ signal }: { signal: AbortSignal }) {
             {record.startupSkipped && record.enabled ? <Button variant="ghost" size="sm" disabled={Boolean(busy[id])} onClick={() => void run(id, () => setPluginEnabled(record, true), "插件已启用")}>启动插件</Button> : null}
             {!detail && pluginTabs(id).length ? <Button variant="ghost" size="sm" onClick={() => { setSelectedId(id); setActiveTab(pluginTabs(id)[0].entry.id); setError(null); }}><Settings2 className="size-4" />设置</Button> : null}
             {import.meta.env.DEV && record.local ? <Button variant="ghost" size="icon-sm" aria-label="重新加载" title="重新加载" disabled={Boolean(busy[id])} onClick={() => void run(id, () => reloadDevelopmentPlugin(record), "插件已重新加载")}><RefreshCw className="size-4" /></Button> : null}
-            {!detail && !record.local ? <>
+            {!detail && !record.local && !record.bundled ? <>
                 {record.uploaded || record.package.version === "local" ? null : <Button variant="ghost" size="icon-sm" aria-label="更新" title="更新" disabled={Boolean(busy[id])} onClick={() => void run(id, () => installPlugin({ name: record.package.name, version: "latest" }), "插件已更新")}><RefreshCw className="size-4" /></Button>}
                 <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" size="icon-sm" className="text-destructive" aria-label="卸载" title="卸载" disabled={Boolean(busy[id])}><Trash2 className="size-4" /></Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>卸载插件？</AlertDialogTitle><AlertDialogDescription>已生成的内容会保留。</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction onClick={() => void run(id, () => uninstallPlugin(id), "插件已卸载")}>卸载</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
             </> : null}
@@ -145,7 +145,7 @@ export function ConfigPlugins({ signal }: { signal: AbortSignal }) {
                             <span className="grid size-11 shrink-0 place-items-center rounded-lg border border-current/10 bg-current/5 [&_img]:size-6 [&_svg]:size-6"><PluginIcon record={record} /></span>
                             <span className="flex min-w-0 flex-1 flex-col">
                                 <span className="truncate font-medium">{manifest.name}</span>
-                                <span className="truncate text-xs opacity-50">{[pluginDisplayVersion(record.package), record.package.author, record.local ? "开发中" : undefined, states[manifest.id]?.status === "starting" ? "正在启动…" : undefined].filter(Boolean).join(" · ")}</span>
+                                <span className="truncate text-xs opacity-50">{[pluginDisplayVersion(record.package), record.package.author, import.meta.env.DEV && record.local ? "开发中" : record.bundled ? "官方" : undefined, states[manifest.id]?.status === "starting" ? "正在启动…" : undefined].filter(Boolean).join(" · ")}</span>
                             </span>
                             <ChevronRight className="size-4 shrink-0 opacity-30 transition group-hover:translate-x-0.5 group-hover:opacity-60" />
                         </div>
