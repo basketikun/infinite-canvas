@@ -213,6 +213,11 @@ export class FsStorage {
         return record;
     }
 
+    // 复用现有任务通知通道；下载进度保存在 ModelTasks 内存中，不写磁盘。
+    notifyModelTask(taskId: string) {
+        this.notify("task", taskId, "models");
+    }
+
     private notify(collection: string, key: string, clientId: string) {
         const event = { collection, key, clientId };
         for (const listener of this.listeners) {

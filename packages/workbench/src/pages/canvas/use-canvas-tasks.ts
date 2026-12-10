@@ -11,6 +11,9 @@ import { prepareImage } from "@workbench/lib/canvas/canvas-session-media";
 import { emitPluginEvent } from "@workbench/lib/plugins/runtime";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
 
+import { reportImageTask, clearImageTask } from "@workbench/stores/canvas/use-image-task-progress";
+import { registerCanvasNodeAsset } from "@workbench/lib/canvas/register-canvas-asset";
+
 type Binding = CanvasTaskBinding;
 type LiveTask = { binding: Binding; signal: AbortSignal; owner: AbortSignal; slot?: AbortController; terminal: boolean; restoring: boolean; submission?: Promise<ModelTask> };
 
@@ -90,7 +93,10 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
     const setNodes = (update: (nodes: CanvasNodeData[]) => CanvasNodeData[]) => session.updateDocument((document) => ({ ...document, nodes: update(document.nodes) }), { source: { kind: "system", id: "model-task" }, history: false });
 
     function forget(item: LiveTask) {
-        if (live.current.get(item.binding.taskId) === item) live.current.delete(item.binding.taskId);
+        if (live.current.get(item.binding.taskId) === item) {
+            live.current.delete(item.binding.taskId);
+            clearImageTask(item.binding.taskId);
+        }
     }
 
     function removeBinding(binding: Binding) {
@@ -109,7 +115,11 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
         assertOwned(binding, signal);
         forget(item);
         setNodes((nodes) => nodes.map((node) => node.id === binding.nodeId ? updateRecovered(node, binding, patch, keep) : node));
-        if (kind) emitPluginEvent("result.applied", { projectId, kind, nodeIds: [binding.nodeId], taskId: binding.taskId });
+        if (kind) {
+            const node = session.getSnapshot().nodes.find((entry) => entry.id === binding.nodeId);
+            if (node) void registerCanvasNodeAsset(node, "生成");
+            emitPluginEvent("result.applied", { projectId, kind, nodeIds: [binding.nodeId], taskId: binding.taskId });
+        }
     }
 
     function publishFailure(item: LiveTask, signal: AbortSignal, error: unknown, keep: boolean) {
@@ -120,6 +130,7 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
     async function applyCompleted(item: LiveTask, snapshot: ModelTask, signal: AbortSignal) {
         assertOwned(item.binding, signal);
         assertModelTaskTarget(snapshot, item.binding.taskId, targetOf(item.binding));
+        reportImageTask(snapshot);
         let result: CanvasNodeMetadata;
         try { result = await resultMetadata(session, snapshot, signal); }
         catch (error) { return publishFailure(item, signal, error, true); }
@@ -155,6 +166,10 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
                 signal.throwIfAborted();
                 session.signal.throwIfAborted();
                 if (!saved || !hasBinding(session.getSnapshot().nodes, projectId, binding)) throw new ModelExecutionError("MODEL_TASK_CANCELLED");
+            },
+            onSnapshot: (snapshot) => {
+                assertOwned(binding, signal);
+                reportImageTask(snapshot);
             },
             onTaskSubmission: (receipt) => { item.submission = receipt; },
             onTerminal: () => { item.terminal = true; },
@@ -213,7 +228,10 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
                 removeBinding(binding);
                 changed = true;
                 return true;
-            } finally { unsubscribe(); }
+            } finally {
+                unsubscribe();
+                if (!live.current.has(binding.taskId)) clearImageTask(binding.taskId);
+            }
         }));
         if (changed) await session.flush();
         for (const result of results) if (result.status === "rejected") throw result.reason;
@@ -245,6 +263,7 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
                 try {
                     snapshot = await models.tasks!.wait(binding.taskId, {
                         signal, resume, target,
+                        onSnapshot: (snapshot) => { assertOwned(binding, signal); reportImageTask(snapshot); },
                         onText: (content, task) => {
                             assertOwned(binding, signal);
                             assertModelTaskTarget(task, binding.taskId, target);

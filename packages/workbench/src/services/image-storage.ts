@@ -122,6 +122,7 @@ function loadImageMeta(url: string, options?: ImageReadOptions, timeoutMs = IMAG
             window.clearTimeout(timer);
             image.onload = null;
             image.onerror = null;
+            image.removeAttribute("src");
             reject(abortReason(options!.signal!));
         };
         const timer = window.setTimeout(() => finish(null), timeoutMs);

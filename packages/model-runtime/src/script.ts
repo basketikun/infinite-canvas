@@ -5,7 +5,7 @@ import type { ModelExecutionConfig } from "@infinite-canvas/shared/model-executi
 import type { ModelCallUpstream } from "@infinite-canvas/shared/model-calls";
 import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
 
-type RequestOptions = { signal?: AbortSignal; onUpstream?: (entry: ModelCallUpstream) => void };
+type RequestOptions = Pick<ScriptArgs, "signal" | "onUpstream" | "startDownload">;
 
 export type PluginHttpOptions = {
     headers?: Record<string, string>;
@@ -36,6 +36,8 @@ export type ScriptArgs = {
     onDelta?: (text: string) => void;
     /** 记录脚本实际发给模型服务的请求与返回。 */
     onUpstream?: (entry: ModelCallUpstream) => void;
+    /** 每个 HTTP 响应独立计数，交给宿主合并并发下载。 */
+    startDownload?: () => (receivedBytes: number, totalBytes?: number) => void;
     taskId?: string;
 };
 
@@ -99,7 +101,15 @@ function traceHeaders(headers: unknown) {
     return Object.fromEntries(Object.entries({ ...(headers as Record<string, unknown>) }).map(([name, value]) => [name, secretName.test(name) ? "***" : String(value)]));
 }
 
-async function traceRequest(request: AxiosRequestConfig, onUpstream: RequestOptions["onUpstream"]) {
+async function traceRequest(request: AxiosRequestConfig, { onUpstream, startDownload }: RequestOptions = {}) {
+    const download = startDownload?.();
+    if (download) {
+        const original = request.onDownloadProgress;
+        request.onDownloadProgress = (event) => {
+            download(event.loaded, event.total);
+            original?.(event);
+        };
+    }
     if (!onUpstream) return axios.request(request);
     const entry: ModelCallUpstream = { method: (request.method || "get").toUpperCase(), url: traceUrl(axios.getUri(request)), headers: traceHeaders(request.headers), body: traceValue(request.data) };
     let response: AxiosResponse;
@@ -130,7 +140,7 @@ function createPluginHttp(config: ModelExecutionConfig, host: ScriptHost, option
             headers: pluginHeaders({ Authorization: `Bearer ${config.apiKey}`, ...opts?.headers }, method === "post" && !isForm && body !== undefined),
             responseType: opts?.responseType === "blob" ? "arraybuffer" : opts?.responseType || "json",
             signal: options?.signal,
-        }, options?.onUpstream);
+        }, options);
         if (response.data?.error) throw new axios.AxiosError("Model request failed", undefined, response.config, response.request, response);
         return opts?.responseType === "blob" && !(response.data instanceof Blob) ? new Blob([response.data], { type: response.headers["content-type"] as string }) : response.data;
     };
@@ -145,7 +155,7 @@ function createPluginHttp(config: ModelExecutionConfig, host: ScriptHost, option
 function createPluginRequest(config: ModelExecutionConfig, host: ScriptHost, options?: RequestOptions) {
     return async (requestConfig: AxiosRequestConfig & { url: string }) => {
         const url = /^https?:/i.test(requestConfig.url) ? requestConfig.url : config.baseUrl.replace(/\/+$/, "") + "/" + requestConfig.url.replace(/^\//, "");
-        const response = await traceRequest({ ...requestConfig, responseType: requestConfig.responseType === "blob" ? "arraybuffer" : requestConfig.responseType, url: host.mapUrl(url), signal: options?.signal }, options?.onUpstream);
+        const response = await traceRequest({ ...requestConfig, responseType: requestConfig.responseType === "blob" ? "arraybuffer" : requestConfig.responseType, url: host.mapUrl(url), signal: options?.signal }, options);
         if (response.data?.error) throw new axios.AxiosError("Model request failed", undefined, response.config, response.request, response);
         return requestConfig.responseType === "blob" && !(response.data instanceof Blob) ? new Blob([response.data], { type: response.headers["content-type"] as string }) : response.data;
     };
@@ -247,8 +257,8 @@ export async function runScript<T = unknown>(args: ScriptArgs, host: ScriptHost)
         taskId: args.taskId,
         signal,
         utils: {
-            http: createPluginHttp(config, host, { signal, onUpstream: args.onUpstream }),
-            request: createPluginRequest(config, host, { signal, onUpstream: args.onUpstream }),
+            http: createPluginHttp(config, host, args),
+            request: createPluginRequest(config, host, args),
             stream: (options: ScriptStreamOptions, onEvent: (event: Record<string, unknown>) => void) => streamModelEvents(config, host, options, onEvent, { signal, onUpstream: args.onUpstream }),
             onDelta: args.onDelta,
             runTextAgent: host.runTextAgent,
