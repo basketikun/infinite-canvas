@@ -62,11 +62,11 @@ jobs:
           $version = "${{ github.ref_name }}".TrimStart("v")
           if ("${{ github.event_name }}" -eq "workflow_dispatch") { $version = "${{ inputs.tag }}" }
           Set-Location apps/desktop/dist
-          Get-ChildItem .. -Filter "InfiniteCanvas-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
+          Remove-Item -Path (Join-Path (Split-Path -Parent $PWD.Path) "InfiniteCanvas-*.zip") -Force -ErrorAction SilentlyContinue
           Get-ChildItem -Directory | ForEach-Object {
             if ($_.Name -like "*win32*") {
               $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
-              $zipParent = Split-Path -Parent (Split-Path -Parent $_.FullName)
+              $zipParent = Split-Path -Parent $PWD.Path
               Compress-Archive -Path (Join-Path $_.FullName "*") -DestinationPath (Join-Path $zipParent "InfiniteCanvas-$version-windows-$arch.zip") -Force
             }
           }
