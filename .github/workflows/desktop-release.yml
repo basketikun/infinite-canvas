@@ -18,13 +18,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-desktop:
-    name: Build desktop (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
+  build-mac:
+    name: Build desktop (macOS) — 优先
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -44,7 +40,6 @@ jobs:
         run: pnpm --filter @infinite-canvas/desktop run build
 
       - name: Package artifacts (macOS)
-        if: runner.os == 'macOS'
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -59,8 +54,36 @@ jobs:
           done
           cd .. && ls -lh InfiniteCanvas-*.zip
 
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos-${{ github.run_number }}
+          path: apps/desktop/InfiniteCanvas-*.zip
+          if-no-files-found: error
+
+  build-windows:
+    name: Build desktop (Windows) — 在 macOS 之后
+    needs: build-mac
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build desktop app
+        run: pnpm --filter @infinite-canvas/desktop run build
+
       - name: Package artifacts (Windows)
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart("v")
@@ -69,7 +92,7 @@ jobs:
           Get-ChildItem "${{ github.workspace }}\apps\desktop\dist" -Directory | ForEach-Object {
             if ($_.Name -like "*win32*") {
               $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
-              # tar（Windows 自带 bsdtar）对 ACL 锁文件宽容，输出 zip 格式
+              # tar（Windows 自带 bsdtar）对 pnpm .enabled ACL 锁宽容，输出 zip
               tar -a -cf "${{ github.workspace }}\out\InfiniteCanvas-$version-windows-$arch.zip" -C $_.FullName .
             }
           }
@@ -78,16 +101,14 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ runner.os }}-${{ github.run_number }}
-          path: |
-            out/InfiniteCanvas-*.zip
-            apps/desktop/InfiniteCanvas-*.zip
+          name: desktop-windows-${{ github.run_number }}
+          path: out/InfiniteCanvas-*.zip
           if-no-files-found: error
 
   release:
     name: Publish Release
-    needs: build-desktop
-    if: always() && needs.build-desktop.result == 'success'
+    needs: [build-mac, build-windows]
+    if: always() && needs.build-mac.result == 'success' && needs.build-windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
