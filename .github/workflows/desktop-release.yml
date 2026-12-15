@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "发布版本号（不带 v 前缀，如 0.6.0）"
+        description: "发布版本号（不带 v 前缀，如 0.6.2）"
         required: true
-        default: "0.6.0"
+        default: "0.6.2"
 
 permissions:
   contents: write
@@ -18,13 +18,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-desktop:
-    name: Build desktop (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
+  build-mac:
+    name: Build desktop (macOS, dmg)
+    runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -43,9 +40,7 @@ jobs:
       - name: Build desktop app
         run: pnpm --filter @infinite-canvas/desktop run build
 
-      # mac：asar:false 展开资源使 Electron 出厂 adhoc 签名校验失败（Gatekeeper 判已损坏）——deep 重签
-      - name: Re-sign app bundle (macOS)
-        if: runner.os == 'macOS'
+      - name: Re-sign app bundle (adhoc)
         shell: bash
         run: |
           cd apps/desktop/dist
@@ -56,63 +51,40 @@ jobs:
             codesign --verify --deep "$app" && echo "re-signed ok: $app"
           done
 
-      - name: Package artifacts (macOS)
-        if: runner.os == 'macOS'
+      - name: Create DMG
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           [ "${{ github.event_name }}" = "workflow_dispatch" ] && VERSION="${{ inputs.tag }}"
           cd apps/desktop/dist
-          rm -f ../InfiniteCanvas-*.zip
-          for dir in */; do
-            [ -d "$dir" ] || continue
-            case "$dir" in *darwin*) ;; *) continue;; esac
-            case "$dir" in *arm64*) ARCH="arm64";; *x64*) ARCH="x64";; *) ARCH="unknown";; esac
-            (cd "$dir" && zip -qry "../../InfiniteCanvas-${VERSION}-macos-${ARCH}.zip" .)
-          done
-          cd .. && ls -lh InfiniteCanvas-*.zip
-
-      # win：pnpm .enabled 哨兵 ACL 锁 → 用系统 bsdtar（tar -a）产 zip
-      - name: Package artifacts (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $version = "${{ inputs.tag }}" }
-          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\out" | Out-Null
-          Get-ChildItem "${{ github.workspace }}\apps\desktop\dist" -Directory | ForEach-Object {
-            if ($_.Name -like "*win32*") {
-              $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
-              tar -a -cf "${{ github.workspace }}\out\InfiniteCanvas-$version-windows-$arch.zip" -C $_.FullName .
-            }
-          }
-          Get-ChildItem "${{ github.workspace }}\out" | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
+          APP_DIR=$(ls -d *darwin-arm64* | head -1)
+          npx --yes create-dmg "$APP_DIR/InfiniteCanvas.app" . --app-name="InfiniteCanvas" || true
+          mv "InfiniteCanvas ${VERSION%.*}.dmg" "InfiniteCanvas-$VERSION-arm64.dmg" 2>/dev/null || mv InfiniteCanvas*.dmg "InfiniteCanvas-$VERSION-arm64.dmg"
+          ls -lh *.dmg
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ runner.os }}-${{ github.run_number }}
-          path: |
-            out/InfiniteCanvas-*.zip
-            apps/desktop/InfiniteCanvas-*.zip
+          name: desktop-macos-${{ github.run_number }}
+          path: apps/desktop/dist/*.dmg
           if-no-files-found: error
 
   release:
     name: Publish Release
-    needs: build-desktop
-    if: always() && needs.build-desktop.result == 'success'
+    needs: build-mac
+    if: always() && needs.build-mac.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
       - name: Merge artifacts
-        run: mkdir -p out && find dist -name "InfiniteCanvas-*.zip" -exec cp {} out/ \; && ls -lh out/
+        run: mkdir -p out && find dist -name "*.dmg" -exec cp {} out/ \; && ls -lh out/
       - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.tag) || github.ref_name }}
-          files: out/*.zip
+          files: out/*.dmg
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
