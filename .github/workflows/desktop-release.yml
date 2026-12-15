@@ -57,18 +57,15 @@ jobs:
 
       - name: Stage artifacts (Windows)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: cmd
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $version = "${{ inputs.tag }}" }
-          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\out" | Out-Null
-          Get-ChildItem "${{ github.workspace }}\apps\desktop\dist" -Directory | ForEach-Object {
-            if ($_.Name -like "*win32*") {
-              $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
-              Copy-Item $_.FullName -Destination "${{ github.workspace }}\out\InfiniteCanvas-$version-windows-$arch" -Recurse -Force
-            }
-          }
-          Get-ChildItem "${{ github.workspace }}\out" | Select-Object Name
+          for /f "delims=" %%d in ('dir /b "${{ github.workspace }}\apps\desktop\dist"') do (
+            echo %%d | findstr /c:"win32" >nul && (
+              icacls "${{ github.workspace }}\apps\desktop\dist\%%d" /grant Everyone:(OI)(CI)F /T /C /Q >nul
+              xcopy "${{ github.workspace }}\apps\desktop\dist\%%d" "${{ github.workspace }}\out\%%d\" /E /I /Y /Q >nul
+            )
+          )
+          dir /b "${{ github.workspace }}\out"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
