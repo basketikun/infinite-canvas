@@ -27,10 +27,8 @@ jobs:
       with:
         node-version: 22
         cache: pnpm
-    - &id001
-      name: Install dependencies
+    - name: Install dependencies
       run: pnpm install --frozen-lockfile
-    - *id001
     - name: Build desktop app
       run: pnpm --filter @infinite-canvas/desktop run build
     - name: Re-sign app bundle (adhoc)
