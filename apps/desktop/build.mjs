@@ -16,7 +16,7 @@ try {
     await cp(new URL("main.mjs", import.meta.url), join(temporary, "main.mjs"));
     await writeFile(join(temporary, "package.json"), JSON.stringify({ name: "infinite-canvas", productName: pkg.productName, version: pkg.version, type: "module", main: "main.mjs" }));
     await packager({
-        dir: temporary, out: fileURLToPath(new URL("dist/", import.meta.url)), name: pkg.productName,
+        dir: temporary, out: fileURLToPath(new URL("dist/", import.meta.url)), name: "InfiniteCanvas",
         appBundleId: "com.infinitecanvas.desktop", electronVersion: pkg.devDependencies.electron,
         asar: false, prune: false, overwrite: true,
         afterCopy: [async ({ buildPath }) => {
