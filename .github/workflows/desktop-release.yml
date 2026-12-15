@@ -61,17 +61,16 @@ jobs:
         run: |
           $version = "${{ github.ref_name }}".TrimStart("v")
           if ("${{ github.event_name }}" -eq "workflow_dispatch") { $version = "${{ inputs.tag }}" }
-          Set-Location apps/desktop/dist
-          Remove-Item -Path (Join-Path (Split-Path -Parent $PWD.Path) "InfiniteCanvas-*.zip") -Force -ErrorAction SilentlyContinue
-          Get-ChildItem -Directory | ForEach-Object {
+          $outDir = "${{ github.workspace }}\apps\desktop"
+          Get-ChildItem "${{ github.workspace }}\apps\desktop\dist" -Directory | ForEach-Object {
             if ($_.Name -like "*win32*") {
               $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
-              $zipParent = Split-Path -Parent $PWD.Path
-              Compress-Archive -Path (Join-Path $_.FullName "*") -DestinationPath (Join-Path $zipParent "InfiniteCanvas-$version-windows-$arch.zip") -Force
+              $dest = Join-Path $outDir "InfiniteCanvas-$version-windows-$arch.zip"
+              if (Test-Path $dest) { Remove-Item $dest -Force }
+              Compress-Archive -Path (Join-Path $_.FullName "*") -DestinationPath $dest -Force
             }
           }
-          Set-Location ..
-          Get-ChildItem -Filter "InfiniteCanvas-*.zip" | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
+          Get-ChildItem $outDir -Filter "InfiniteCanvas-*.zip" | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
