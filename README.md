@@ -42,6 +42,14 @@
   </tr>
   <tr>
     <td width="190" align="center">
+      <a href="https://modelgo.ai/?utm_source=infinite-canvas&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=infinite-canvas&amp;ad_group_id=readme" target="_blank" rel="noopener noreferrer"><img src="assets/modelgo.svg" width="163" alt="ModelGo"></a>
+    </td>
+    <td>
+      <strong><a href="https://modelgo.ai/?utm_source=infinite-canvas&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=infinite-canvas&amp;ad_group_id=readme" target="_blank" rel="noopener noreferrer">ModelGo</a>｜一个 API Key 调用多款 AI 模型。</strong>🎁 新用户充值最高赠 25 美金！ 🎨 让灵感变成画面：GPT-Image-2、Nano Banana 3、Seedream 5.5 等图片模型可选，文生图、参考图改图都能做。 🎬 让画面动起来：用 Seedance 2.5、MiniMax H3 等视频模型，生成创意视频片段。 💡 多试几个创意：Seedream 5.0 Flash 文生图限时 $0.0105/张，$1 约出 95 张图。 💰 批量创作，成本看得见：Seedance 2.0 Mini 限时 3.2 折，720P 视频素材约 0.02 $/秒，5 秒约 0.01 $。 🧧 支持企业开票；支持微信、支付宝等支付方式。 <strong>🔔 立即体验：<a href="https://modelgo.ai/?utm_source=infinite-canvas&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=infinite-canvas&amp;ad_group_id=readme" target="_blank" rel="noopener noreferrer">ModelGo官网</a></strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="190" align="center">
       <a href="https://go.apimart.ai/gh-infinite-canvas" target="_blank" rel="noopener noreferrer"><img src="assets/apimart.png" width="163" alt="APIMart"></a>
     </td>
     <td>
@@ -61,7 +69,7 @@
       <a href="https://metaso.cn/minimax-h3/?s=infinite" target="_blank" rel="noopener noreferrer"><img src="assets/metaso.jpg" width="163" alt="秘塔科技"></a>
     </td>
     <td>
-      <strong>MiniMax H3 视频生成 API｜秘塔科技</strong> 秘塔科技提供高性价比的 MiniMax H3 视频生成服务：视频生成 1 分钱一秒，8000 张 GPU 支撑服务，<strong>768P 低至 0.01 元/秒，1080P 低至 0.016 元/秒</strong>。支持直出 30 秒视频，API 兼容 <strong>OpenAI 协议</strong>，同时支持 <strong>ComfyUI</strong>，比本地部署还便宜。 🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=infinite" target="_blank" rel="noopener noreferrer">专属链接注册</a>，即可享受赠送额度及专属优惠。
+      <strong>MiniMax H3 视频生成 API｜秘塔科技</strong> 秘塔科技提供高性价比的 MiniMax H3 视频生成服务：视频生成 1 分钱一秒，8000 张 GPU 支撑服务，<strong>768P 低至 0.01 元/秒，1080P 低至 0.016 元/秒</strong>。支持直出 30 秒视频，API 兼容 <strong>OpenAI 协议</strong>，同时支持 <strong>ComfyUI</strong>，比本地部署还便宜。 <strong>【HappyWan】限时折扣：5.8 折！</strong> 🎁 通过 <a href="https://metaso.cn/minimax-h3/?s=infinite" target="_blank" rel="noopener noreferrer">专属链接注册</a>，即可享受赠送额度及专属优惠。
     </td>
   </tr>
   <tr>

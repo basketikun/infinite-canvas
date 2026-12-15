@@ -9,6 +9,7 @@ export type ChannelSponsor = {
 
 export const channelSponsors: ChannelSponsor[] = [
     { id: "kunrouai", name: "坤肉AI", description: "AI 视觉创作与 API 开放平台", baseUrl: "https://api.kunrouai.com", website: "https://kunrouai.com/?utm_source=infinite-canvas", logo: "/sponsors/kunrouai.svg" },
+    { id: "modelgo", name: "ModelGo", description: "一个 API Key 调用多款 AI 模型", baseUrl: "https://api.modelgo.ai", website: "https://modelgo.ai/?utm_source=infinite-canvas&utm_medium=sponsorship&utm_content=readme&campaign_id=infinite-canvas&ad_group_id=readme", logo: "/sponsors/modelgo.svg" },
     { id: "apimart", name: "APIMart", description: "低价图片、视频生成 API", baseUrl: "https://api.apimart.ai", website: "https://go.apimart.ai/gh-infinite-canvas", logo: "/sponsors/apimart.png" },
     { id: "atlascloud", name: "Atlas Cloud", description: "全模态 AI 推理平台", baseUrl: "https://api.atlascloud.ai", website: "https://www.atlascloud.ai/zh?utm_source=github&utm_medium=link&utm_campaign=infinite-canvas", logo: "/sponsors/atlascloud.svg" },
     { id: "metaso", name: "秘塔科技", description: "MiniMax H3 视频生成 API", baseUrl: "https://metaso.cn/api", website: "https://metaso.cn/minimax-h3/?s=infinite", logo: "/sponsors/metaso.jpg" },
