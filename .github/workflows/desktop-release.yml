@@ -39,8 +39,6 @@ jobs:
       - name: Build desktop app
         run: pnpm --filter @infinite-canvas/desktop run build
 
-      # packager 产物目录：apps/desktop/dist/<productName>-<platform>-<arch>/
-      # 归一命名：无限画布-<version>-<platform>-<arch>.zip（packager 不自带安装器）
       - name: Package artifacts (macOS)
         if: runner.os == 'macOS'
         shell: bash
@@ -48,13 +46,14 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           [ "${{ github.event_name }}" = "workflow_dispatch" ] && VERSION="${{ inputs.tag }}"
           cd apps/desktop/dist
+          rm -f ../InfiniteCanvas-*.zip
           for dir in */; do
             [ -d "$dir" ] || continue
-            case "$dir" in *darwin*) PLAT="macos";; *) continue;; esac
+            case "$dir" in *darwin*) ;; *) continue;; esac
             case "$dir" in *arm64*) ARCH="arm64";; *x64*) ARCH="x64";; *) ARCH="unknown";; esac
-            zip -qry "../无限画布-${VERSION}-macos-${ARCH}.zip" "$dir"
+            (cd "$dir" && zip -qry "../../InfiniteCanvas-${VERSION}-macos-${ARCH}.zip" .)
           done
-          ls -lh
+          cd .. && ls -lh InfiniteCanvas-*.zip
 
       - name: Package artifacts (Windows)
         if: runner.os == 'Windows'
@@ -63,20 +62,40 @@ jobs:
           $version = "${{ github.ref_name }}".TrimStart("v")
           if ("${{ github.event_name }}" -eq "workflow_dispatch") { $version = "${{ inputs.tag }}" }
           Set-Location apps/desktop/dist
+          Get-ChildItem .. -Filter "InfiniteCanvas-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
           Get-ChildItem -Directory | ForEach-Object {
             if ($_.Name -like "*win32*") {
               $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
-              Compress-Archive -Path $_.FullName -DestinationPath "..\无限画布-$version-windows-$arch.zip" -Force
+              $zipParent = Split-Path -Parent (Split-Path -Parent $_.FullName)
+              Compress-Archive -Path (Join-Path $_.FullName "*") -DestinationPath (Join-Path $zipParent "InfiniteCanvas-$version-windows-$arch.zip") -Force
             }
           }
-          Get-ChildItem | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
+          Set-Location ..
+          Get-ChildItem -Filter "InfiniteCanvas-*.zip" | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
 
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ runner.os }}-${{ github.run_number }}
+          path: apps/desktop/InfiniteCanvas-*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    needs: build-desktop
+    if: always() && needs.build-desktop.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Merge artifacts
+        run: mkdir -p out && find dist -name "InfiniteCanvas-*.zip" -exec cp {} out/ \; && ls -lh out/
       - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.tag) || github.ref_name }}
-          files: |
-            apps/desktop/dist/*.zip
+          files: out/*.zip
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
