@@ -60,7 +60,17 @@ export const defaultConfig: AiConfig = {
     channelMode: "local",
     baseUrl: OPENAI_BASE_URL,
     apiKey: "",
-    channels: [{ id: "default", name: "默认渠道", baseUrl: "", groups: [] }],
+
+    channels: [{
+        id: "bizyair-default",
+        name: "BizyAir",
+        baseUrl: "https://api.bizyair.ai",
+        groups: [
+            { id: "bizyair-official", name: "Official", apiKey: "", hasApiKey: false, models: [] },
+            { id: "bizyair-economy", name: "Economy", apiKey: "", hasApiKey: false, models: [] },
+            { id: "bizyair-selfhosted", name: "Self-hosted", apiKey: "", hasApiKey: false, models: [] },
+        ],
+    }],
     model: "",
     imageModel: "",
     videoModel: "",

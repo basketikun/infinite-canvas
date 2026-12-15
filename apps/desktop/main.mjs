@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, shell } from "electron";
 import { fork } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,9 +26,7 @@ function openWorkbench(origin) {
     });
     const contents = window.webContents;
     const local = (url) => URL.canParse(url) && new URL(url).origin === origin;
-    for (const event of ["will-navigate", "will-redirect"]) {
-        contents.on(event, (details) => { if (details.isMainFrame && !local(details.url)) details.preventDefault(); });
-    }
+    for (const event of ["will-navigate", "will-redirect"]) contents.on(event, (details) => { if (details.isMainFrame && !local(details.url)) details.preventDefault(); });
     contents.setWindowOpenHandler(({ url }) => {
         if (URL.canParse(url) && ["https:", "http:"].includes(new URL(url).protocol) && !local(url)) {
             void shell.openExternal(url).catch(() => dialog.showErrorBox("无法打开链接", "请在浏览器中打开此链接。"));
@@ -47,6 +46,82 @@ function openWorkbench(origin) {
     window.once("ready-to-show", () => window.show());
     window.once("closed", () => { window = undefined; });
     return window.loadURL(origin);
+}
+
+// ── BizyAir 首次启动引导：检测工作区 channels.json 无 key 时弹键入窗，写入 Official/Economy/Self-hosted 三分组 ──
+function bizyairNeedKey(dataDirectory) {
+    const file = join(dataDirectory, "private", "channels", "channels.json");
+    if (!existsSync(file)) return { file, doc: null };
+    try {
+        const doc = JSON.parse(readFileSync(file, "utf8"));
+        const ch = (doc?.value || []).find((c) => /bizyair\.ai/.test(c.baseUrl || ""));
+        if (ch && (ch.groups || []).some((g) => g.apiKey)) return { file, doc, skip: true };
+        return { file, doc };
+    } catch { return { file, doc: null }; }
+}
+
+function writeKey(dataDirectory, key) {
+    const { file, doc, skip } = bizyairNeedKey(dataDirectory);
+    if (skip || !key) return false;
+    const old = (doc?.value || []).find((c) => /bizyair\.ai/.test(c.baseUrl || ""));
+    const value = [
+        ...(doc?.value || []).filter((c) => !/bizyair\.ai/.test(c.baseUrl || "")),
+        {
+            id: old?.id || "bizyair-default", name: "BizyAir", baseUrl: "https://api.bizyair.ai",
+            groups: [
+                { id: old?.groups?.[0]?.id || "bizyair-official", name: "Official", apiKey: key, models: old?.groups?.[0]?.models || [] },
+                { id: old?.groups?.[1]?.id || "bizyair-economy", name: "Economy", apiKey: key, models: old?.groups?.[1]?.models || [] },
+                { id: old?.groups?.[2]?.id || "bizyair-selfhosted", name: "Self-hosted", apiKey: key, models: old?.groups?.[2]?.models || [] },
+            ],
+        },
+    ];
+    writeFileSync(file, JSON.stringify({ key: "channels", value, updatedAt: new Date().toISOString() }, null, 2), "utf8");
+    return true;
+}
+
+function promptApiKey() {
+    return new Promise((resolve) => {
+        const w = new BrowserWindow({ width: 480, height: 232, show: false, resizable: false, minimizable: false, maximizable: false, webPreferences: { sandbox: true, contextIsolation: true } });
+        let settled = false;
+        const finish = (v) => { if (!settled) { settled = true; try { w.destroy(); } catch {} resolve(v); } };
+        w.once("ready-to-show", () => { w.show(); w.focus(); });
+        w.on("closed", () => finish(null));
+        w.loadURL("data:text/html," + encodeURIComponent(`<html><body style="font:14px -apple-system,system-ui;padding:22px;background:#f7f7f5;margin:0">
+<h3 style="margin:0 0 4px">配置 BizyAir API Key</h3>
+<p style="color:#667;margin:0 0 12px">获取：bizyair.ai → 右上角头像 → 我的资料 → API 密钥</p>
+<input id="k" placeholder="sk-..." autofocus style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:14px">
+<div style="margin-top:14px;text-align:right">
+<button id="cancel" style="padding:8px 16px;border:none;background:#e7e7e4;border-radius:8px;margin-right:8px">稍后再说</button>
+<button id="ok" style="padding:8px 18px;border:none;background:#111;color:#fff;border-radius:8px">保存</button>
+</div>
+<script>
+const done=(v)=>window.__r(v);
+document.getElementById('ok').onclick=()=>done(document.getElementById('k').value.trim()||null);
+document.getElementById('cancel').onclick=()=>done(null);
+document.addEventListener('keydown',e=>{if(e.key==='Enter')done(document.getElementById('k').value.trim()||null);if(e.key==='Escape')done(null)});
+</script></body></html>`));
+        w.webContents.once("did-finish-load", () => {
+            w.webContents.executeJavaScript("new Promise(r=>{window.__r=v=>r(v)})", true)
+                .then((v) => finish(typeof v === "string" && v ? v : null))
+                .catch(() => finish(null));
+        });
+    });
+}
+
+async function bizyairOnboard(dataDirectory) {
+    try {
+        const need = bizyairNeedKey(dataDirectory);
+        if (need.skip) return;
+        const choice = dialog.showMessageBoxSync(new BrowserWindow({ show: false }), {
+            type: "question", title: "配置 BizyAir",
+            message: "检测到尚未配置 BizyAir API Key。",
+            detail: "BizyAir 已设为默认渠道（Official / Economy / Self-hosted 三分组）。\n现在输入你的 bizyair.ai API Key？也可以稍后在画布设置里填写。",
+            buttons: ["稍后再说", "输入 API Key"], defaultId: 1, cancelId: 0,
+        });
+        if (choice !== 1) return;
+        const key = await promptApiKey();
+        if (key) writeKey(dataDirectory, key);
+    } catch (error) { console.error("[bizyair-onboard]", error); }
 }
 
 void app.whenReady().then(() => {
@@ -74,9 +149,10 @@ void app.whenReady().then(() => {
                 INVALID_PORT: "端口必须是 1 到 65535 之间的整数。",
             }[message.code];
         } else if (!window && message.type === "ready" && /^http:\/\/127\.0\.0\.1:\d+$/.test(message.url)) {
-            void openWorkbench(message.url).catch(() => {
-                if (!stopping) { dialog.showErrorBox("无法打开无限画布", "工作台页面未能加载，请重新启动。"); app.quit(); }
-            });
+            void (async () => {
+                try { await bizyairOnboard(join(app.getPath("home"), ".infinite-canvas", "workspace")); } catch (e) { console.error("[bizyair-onboard]", e); }
+                try { await openWorkbench(message.url); } catch { if (!stopping) { dialog.showErrorBox("无法打开无限画布", "工作台页面未能加载，请重新启动。"); app.quit(); } }
+            })();
         }
     });
     const hostExited = () => {

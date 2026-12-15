@@ -1,0 +1,82 @@
+name: Desktop Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "发布版本号（不带 v 前缀，如 0.6.0）"
+        required: true
+        default: "0.6.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    name: Build desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build desktop app
+        run: pnpm --filter @infinite-canvas/desktop run build
+
+      # packager 产物目录：apps/desktop/dist/<productName>-<platform>-<arch>/
+      # 归一命名：无限画布-<version>-<platform>-<arch>.zip（packager 不自带安装器）
+      - name: Package artifacts (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ "${{ github.event_name }}" = "workflow_dispatch" ] && VERSION="${{ inputs.tag }}"
+          cd apps/desktop/dist
+          for dir in */; do
+            [ -d "$dir" ] || continue
+            case "$dir" in *darwin*) PLAT="macos";; *) continue;; esac
+            case "$dir" in *arm64*) ARCH="arm64";; *x64*) ARCH="x64";; *) ARCH="unknown";; esac
+            zip -qry "../无限画布-${VERSION}-macos-${ARCH}.zip" "$dir"
+          done
+          ls -lh
+
+      - name: Package artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") { $version = "${{ inputs.tag }}" }
+          Set-Location apps/desktop/dist
+          Get-ChildItem -Directory | ForEach-Object {
+            if ($_.Name -like "*win32*") {
+              $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
+              Compress-Archive -Path $_.FullName -DestinationPath "..\无限画布-$version-windows-$arch.zip" -Force
+            }
+          }
+          Get-ChildItem | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
+
+      - name: Upload to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.tag) || github.ref_name }}
+          files: |
+            apps/desktop/dist/*.zip
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
