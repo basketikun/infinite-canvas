@@ -55,28 +55,28 @@ jobs:
           done
           cd .. && ls -lh InfiniteCanvas-*.zip
 
-      - name: Package artifacts (Windows)
+      - name: Stage artifacts (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart("v")
           if ("${{ github.event_name }}" -eq "workflow_dispatch") { $version = "${{ inputs.tag }}" }
-          $outDir = "${{ github.workspace }}\apps\desktop"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\out" | Out-Null
           Get-ChildItem "${{ github.workspace }}\apps\desktop\dist" -Directory | ForEach-Object {
             if ($_.Name -like "*win32*") {
               $arch = if ($_.Name -like "*x64*") { "x64" } elseif ($_.Name -like "*arm64*") { "arm64" } else { "x64" }
-              $dest = Join-Path $outDir "InfiniteCanvas-$version-windows-$arch.zip"
-              if (Test-Path $dest) { Remove-Item $dest -Force }
-              Compress-Archive -Path (Join-Path $_.FullName "*") -DestinationPath $dest -Force
+              Copy-Item $_.FullName -Destination "${{ github.workspace }}\out\InfiniteCanvas-$version-windows-$arch" -Recurse -Force
             }
           }
-          Get-ChildItem $outDir -Filter "InfiniteCanvas-*.zip" | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
+          Get-ChildItem "${{ github.workspace }}\out" | Select-Object Name
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ runner.os }}-${{ github.run_number }}
-          path: apps/desktop/InfiniteCanvas-*.zip
+          path: |
+            apps/desktop/InfiniteCanvas-*.zip
+            out/
           if-no-files-found: error
 
   release:
