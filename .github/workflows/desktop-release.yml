@@ -39,6 +39,19 @@ jobs:
       - name: Build desktop app
         run: pnpm --filter @infinite-canvas/desktop run build
 
+      # asar:false 展开的资源使 Electron 的 adhoc 签名失效，重新深签以保证 Gatekeeper 完整性校验通过（避免"已损坏"）
+      - name: Re-sign app bundle (adhoc)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cd apps/desktop/dist
+          for dir in *darwin*/; do
+            app="${dir%/}/InfiniteCanvas.app"
+            [ -d "$app" ] || continue
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep "$app" && echo "re-signed: $app"
+          done
+
       - name: Package artifacts (macOS)
         shell: bash
         run: |
@@ -53,6 +66,19 @@ jobs:
             (cd "$dir" && zip -qry "../../InfiniteCanvas-${VERSION}-macos-${ARCH}.zip" .)
           done
           cd .. && ls -lh InfiniteCanvas-*.zip
+
+      # asar:false 展开的资源使 Electron 的 adhoc 签名失效，重新深签以保证 Gatekeeper 完整性校验通过（避免"已损坏"）
+      - name: Re-sign app bundle (adhoc)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cd apps/desktop/dist
+          for dir in *darwin*/; do
+            app="${dir%/}/InfiniteCanvas.app"
+            [ -d "$app" ] || continue
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep "$app" && echo "re-signed: $app"
+          done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
