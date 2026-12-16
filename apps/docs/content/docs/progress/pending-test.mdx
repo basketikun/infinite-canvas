@@ -17,3 +17,4 @@ description: 已实现、仍需人工确认的关键场景
 | 桌面版全新安装引导 | 在没有 `~/.infinite-canvas` 的机器上安装 dmg：首启出现「BizyAir 首次使用」提示，可直达 https://www.bizyair.ai/user/api-key 获取 Key；为任一 BizyAir 渠道配置 Key 后重启不再出现。 |
 | 桌面版内置渠道开箱 | 全新安装打开「设置 → 渠道」：BizyAir 三渠道各带分组与模型目录（Official 156 / Economy 53 / Self-hosted 9），分别填入 Key 后关闭设置即保存，生成可直接选模型；不需要「拉取模型列表」（BizyAir 供应商域无 /v1/models）。 |
 | 桌面版退出与重启 | 退出后无残留进程、`~/.infinite-canvas/workspace/.canvas.lock` 无占用；点 Dock 图标可重开工作台；重工作区下首启窗口正常显示。 |
+| 桌面版动态目录 | 启动 90 秒后读 channels.json：三渠道模型数与官网 modelzoo 分组计数一致（如 256/56/45）；官网新增模型在下次启动自动出现，下架模型自动消失；断网启动保留现有目录。 |
