@@ -16,8 +16,11 @@ app.on("activate", () => { if (!window && lastOrigin) void openWorkbench(lastOri
 app.on("will-quit", (event) => {
     if (!host) return;
     event.preventDefault();
+    const child = host;
     stopping = true;
-    if (host.connected) host.disconnect();
+    if (child.connected) child.disconnect();
+    child.kill("SIGTERM");
+    setTimeout(() => { try { child.kill("SIGKILL"); } catch {} }, 1500);
 });
 
 let lastOrigin;
