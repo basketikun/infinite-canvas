@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { createSettingsWriter } from "@workbench/utils/settings-writer";
 import { channels } from "@workbench/services/channels/runtime";
 import { defaultCallScriptId } from "@workbench/lib/model-utils";
+import { bizyairSeedChannels } from "@workbench/lib/bizyair-seed";
 import { defaultGenerationOptions, normalizeGenerationOptions, type GenerationOptions } from "@workbench/lib/generation-options";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { listCallScripts } from "./use-call-script-store";
@@ -61,16 +62,7 @@ export const defaultConfig: AiConfig = {
     baseUrl: OPENAI_BASE_URL,
     apiKey: "",
 
-    channels: [{
-        id: "bizyair-default",
-        name: "BizyAir",
-        baseUrl: "https://api.bizyair.ai",
-        groups: [
-            { id: "bizyair-official", name: "Official", apiKey: "", hasApiKey: false, models: [] },
-            { id: "bizyair-economy", name: "Economy", apiKey: "", hasApiKey: false, models: [] },
-            { id: "bizyair-selfhosted", name: "Self-hosted", apiKey: "", hasApiKey: false, models: [] },
-        ],
-    }],
+    channels: bizyairSeedChannels,
     model: "",
     imageModel: "",
     videoModel: "",

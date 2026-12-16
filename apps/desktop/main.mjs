@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, shell } from "electron";
 import { fork } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -54,35 +54,16 @@ function openWorkbench(origin) {
     return window.loadURL(origin);
 }
 
-// ── BizyAir 首次启动引导：检测工作区 channels.json 无 key 时弹键入窗，写入 Official/Economy/Self-hosted 三分组 ──
+// ── BizyAir 首次启动引导：任一 BizyAir 渠道分组都未配置 key 时提示用户，配置后不再出现 ──
 function bizyairNeedKey(dataDirectory) {
     const file = join(dataDirectory, "private", "channels", "channels.json");
     if (!existsSync(file)) return { file, doc: null };
     try {
         const doc = JSON.parse(readFileSync(file, "utf8"));
-        const ch = (doc?.value || []).find((c) => /bizyair\.ai/.test(c.baseUrl || ""));
-        if (ch && (ch.groups || []).some((g) => g.apiKey)) return { file, doc, skip: true };
+        const list = (doc?.value || []).filter((c) => /bizyair\.ai/.test(c.baseUrl || ""));
+        if (list.length && list.every((c) => (c.groups || []).some((g) => g.apiKey))) return { file, doc, skip: true };
         return { file, doc };
     } catch { return { file, doc: null }; }
-}
-
-function writeKey(dataDirectory, key) {
-    const { file, doc, skip } = bizyairNeedKey(dataDirectory);
-    if (skip || !key) return false;
-    const old = (doc?.value || []).find((c) => /bizyair\.ai/.test(c.baseUrl || ""));
-    const value = [
-        ...(doc?.value || []).filter((c) => !/bizyair\.ai/.test(c.baseUrl || "")),
-        {
-            id: old?.id || "bizyair-default", name: "BizyAir", baseUrl: "https://api.bizyair.ai",
-            groups: [
-                { id: old?.groups?.[0]?.id || "bizyair-official", name: "Official", apiKey: key, models: old?.groups?.[0]?.models || [] },
-                { id: old?.groups?.[1]?.id || "bizyair-economy", name: "Economy", apiKey: key, models: old?.groups?.[1]?.models || [] },
-                { id: old?.groups?.[2]?.id || "bizyair-selfhosted", name: "Self-hosted", apiKey: key, models: old?.groups?.[2]?.models || [] },
-            ],
-        },
-    ];
-    writeFileSync(file, JSON.stringify({ key: "channels", value, updatedAt: new Date().toISOString() }, null, 2), "utf8");
-    return true;
 }
 
 async function bizyairOnboard(dataDirectory) {
@@ -92,7 +73,7 @@ async function bizyairOnboard(dataDirectory) {
         const choiceIdx = dialog.showMessageBoxSync(window ?? new BrowserWindow({ show: false }), {
             type: "info", title: "BizyAir 首次使用",
             message: "请为 BizyAir 渠道配置 API Key 后开始使用。",
-            detail: "API Key 获取地址：https://www.bizyair.ai/user/api-key\n\n点击下方「打开获取页面」直达；拿到 Key 后，在画布右上角「设置 → 渠道 → BizyAir」任一分组粘贴保存即可（配置成功后本提示不再出现）。",
+            detail: "API Key 获取地址：https://www.bizyair.ai/user/api-key\n\n点击下方「打开获取页面」直达；拿到 Key 后，在画布右上角「设置 → 渠道」，分别为 BizyAir Official / Economy / Self-hosted 三条渠道粘贴同一个 Key（配置完成后本提示不再出现）。三条渠道均内置模型目录，无需拉取。",
             buttons: ["知道了", "打开获取页面"], defaultId: 1,
         });
         if (choiceIdx === 1) void shell.openExternal("https://www.bizyair.ai/user/api-key").catch(() => {});
