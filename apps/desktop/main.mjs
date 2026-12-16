@@ -161,13 +161,14 @@ async function bizyairOnboard(dataDirectory) {
     try {
         const need = bizyairNeedKey(dataDirectory);
         if (need.skip) return;
-        const choiceIdx = dialog.showMessageBoxSync(window ?? new BrowserWindow({ show: false }), {
+        // 异步弹窗：不阻塞事件循环，动态目录刷新可并行进行（P11）
+        const { response } = await dialog.showMessageBox(window ?? new BrowserWindow({ show: false }), {
             type: "info", title: "BizyAir 首次使用",
             message: "请为 BizyAir 渠道配置 API Key 后开始使用。",
             detail: "API Key 获取地址：https://www.bizyair.ai/user/api-key\n\n点击下方「打开获取页面」直达；拿到 Key 后，在画布右上角「设置 → 渠道」，分别为 BizyAir Official / Economy / Self-hosted 三条渠道粘贴同一个 Key（配置完成后本提示不再出现）。三条渠道均内置模型目录，无需拉取。",
             buttons: ["知道了", "打开获取页面"], defaultId: 1,
         });
-        if (choiceIdx === 1) void shell.openExternal("https://www.bizyair.ai/user/api-key").catch(() => {});
+        if (response === 1) void shell.openExternal("https://www.bizyair.ai/user/api-key").catch(() => {});
     } catch (error) { console.error("[bizyair-onboard]", error); }
 }
 
@@ -198,8 +199,9 @@ void app.whenReady().then(() => {
         } else if (!window && message.type === "ready" && /^http:\/\/127\.0\.0\.1:\d+$/.test(message.url)) {
             void (async () => {
                 try { await openWorkbench(message.url); } catch { if (!stopping) { dialog.showErrorBox("无法打开无限画布", "工作台页面未能加载，请重新启动。"); app.quit(); } }
-                try { await bizyairOnboard(join(app.getPath("home"), ".infinite-canvas", "workspace")); } catch (e) { console.error("[bizyair-onboard]", e); }
-                void refreshBizyairCatalog(join(app.getPath("home"), ".infinite-canvas", "workspace")).catch((e) => console.error("[bizyair-refresh]", e));
+                const home = join(app.getPath("home"), ".infinite-canvas", "workspace");
+                void bizyairOnboard(home).catch((e) => console.error("[bizyair-onboard]", e));
+                void refreshBizyairCatalog(home).catch((e) => console.error("[bizyair-refresh]", e));
             })();
         }
     });
