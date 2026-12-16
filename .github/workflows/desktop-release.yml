@@ -1,0 +1,90 @@
+name: Desktop Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "发布版本号（不带 v 前缀，如 0.6.2）"
+        required: true
+        default: "0.6.2"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-mac:
+    name: Build desktop (macOS, dmg)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build desktop app
+        run: pnpm --filter @infinite-canvas/desktop run build
+
+      - name: Re-sign app bundle (adhoc)
+        shell: bash
+        run: |
+          cd apps/desktop/dist
+          for dir in *darwin*/; do
+            app="${dir%/}/InfiniteCanvas.app"
+            [ -d "$app" ] || continue
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep "$app" && echo "re-signed ok: $app"
+          done
+
+      - name: Create DMG
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [ "${{ github.event_name }}" = "workflow_dispatch" ] && VERSION="${{ inputs.tag }}"
+          cd apps/desktop/dist
+          APP_DIR=$(ls -d *darwin-arm64* | head -1)
+          npx --yes create-dmg "$APP_DIR/InfiniteCanvas.app" . --app-name="InfiniteCanvas" || true
+          mv "InfiniteCanvas ${VERSION%.*}.dmg" "InfiniteCanvas-$VERSION-arm64.dmg" 2>/dev/null || mv InfiniteCanvas*.dmg "InfiniteCanvas-$VERSION-arm64.dmg"
+          ls -lh *.dmg
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos-${{ github.run_number }}
+          path: apps/desktop/dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Publish Release
+    needs: build-mac
+    if: always() && needs.build-mac.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Merge artifacts
+        run: mkdir -p out && find dist -name "*.dmg" -exec cp {} out/ \; && ls -lh out/
+      - name: Upload to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.tag) || github.ref_name }}
+          files: out/*.dmg
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -94,6 +94,13 @@ async function checkCase(script: CallScript, sample: Case) {
                     post: (path: string, data: unknown, config: Partial<Request> = {}) => request({ method: "post", url: root + "/v1" + path, headers: bearer, data, ...config }),
                     get: (path: string, config: Partial<Request> = {}) => request({ method: "get", url: root + "/v1" + path, headers: bearer, ...config }),
                 },
+                poll: async <T, R>(fn: () => Promise<T>, extract: (value: T) => R | null | undefined | false): Promise<R> => {
+                    const value = await fn();
+                    const out = extract(value);
+                    if (out === null || out === undefined || out === false) throw new Error("测试 poll 得不到期望值");
+                    return out;
+                },
+                sleep: async () => {},
                 stream: async (value: Request, onEvent: (event: unknown) => void) => {
                     const events = await request({ ...value, method: "post" }) as unknown[];
                     for (const event of events) onEvent(event);
@@ -426,6 +433,76 @@ const fixtures: Fixture[] = [
             }],
             result: { data: "AA==" },
         }],
+    },
+    {
+        id: "bizyair-t2i",
+        cases: [
+            {
+                name: "文生图：slug 归一 + 像素/张数/seed 透传",
+                input: { model: "bizyair/z-image-turbo", options: { size: "1024x1024", count: 2, seed: 11, quality: "high" } },
+                steps: [{
+                    method: "post", url: root + "/v1/modelzoo/tasks/openapi/bizyair/z-image-turbo/text-to-image", headers: bearer,
+                    data: { prompt: "测试提示词", image_size: "1024x1024", quality: "high", batch_size: 2, seed: 11 },
+                    response: { data: { request_id: "r-1" } },
+                }, {
+                    method: "get", url: root + "/v1/modelzoo/tasks/openapi/r-1", headers: bearer,
+                    response: { data: { status: "Success", outputs: { images: [imageUrl, lastImageUrl] } } },
+                }],
+                result: [imageUrl, lastImageUrl],
+            },
+        ],
+    },
+    {
+        id: "bizyair-i2i",
+        cases: [
+            {
+                name: "图生图：参考图公网直传 image_urls",
+                input: { model: "bizyair/kontext-dev-lora/image-to-image", images: [imageUrl], options: { size: undefined, resolution: undefined } },
+                steps: [{
+                    method: "post", url: root + "/v1/modelzoo/tasks/openapi/bizyair/kontext-dev-lora/image-to-image", headers: bearer,
+                    data: { prompt: "测试提示词", image_urls: [imageUrl] },
+                    response: { data: { request_id: "r-2" } },
+                }, {
+                    method: "get", url: root + "/v1/modelzoo/tasks/openapi/r-2", headers: bearer,
+                    response: { data: { status: "Success", outputs: { images: [imageUrl] } } },
+                }],
+                result: [imageUrl],
+            },
+        ],
+    },
+    {
+        id: "bizyair-video",
+        cases: [
+            {
+                name: "图生视频：create 返回任务 id（i2v slot 为 image_urls）",
+                input: { model: "hailuo-2-3-channel/image-to-video", images: [imageUrl], options: { seconds: "6", resolution: "768P", ratio: undefined } },
+                steps: [{
+                    method: "post", url: root + "/v1/modelzoo/tasks/openapi/hailuo-2-3-channel/image-to-video", headers: bearer,
+                    data: { prompt: "测试提示词", duration: 6, resolution: "768P", image_urls: [imageUrl] },
+                    response: { data: { request_id: "r-v" } },
+                }],
+                result: { id: "r-v" },
+            },
+            {
+                name: "文生视频：纯文本 create",
+                input: { model: "minimax-h3-channel/text-to-video", options: { seconds: "6", ratio: undefined, resolution: undefined, size: undefined } },
+                steps: [{
+                    method: "post", url: root + "/v1/modelzoo/tasks/openapi/minimax-h3-channel/text-to-video", headers: bearer,
+                    data: { prompt: "测试提示词", duration: 6 },
+                    response: { data: { request_id: "r-v2" } },
+                }],
+                result: { id: "r-v2" },
+            },
+            {
+                name: "查询段：成功返回 completed url",
+                input: { model: "minimax-h3-channel/text-to-video", taskId: "r-v", options: {} },
+                steps: [{
+                    method: "get", url: root + "/v1/modelzoo/tasks/openapi/r-v", headers: bearer,
+                    response: { data: { status: "Success", outputs: { videos: [videoUrl] } } },
+                }],
+                result: { status: "completed", result: { url: videoUrl } },
+            },
+        ],
     },
 ];
 

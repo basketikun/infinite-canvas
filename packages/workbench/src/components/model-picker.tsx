@@ -93,7 +93,7 @@ export function ModelPicker({ id, config, value, onChange, capability, className
                     title={selected ? modelOptionLabel(config, selected) : pickerPlaceholder}
                 >
                     <ModelIcon model={selected} />
-                    <span className="min-w-0 flex-1 truncate text-left">{selected ? modelOptionName(selected) : current ? "请先选择模型" : pickerPlaceholder}</span>
+                    <span dir="rtl" className="min-w-0 flex-1 truncate text-left">{selected ? modelOptionName(selected) : current ? "请先选择模型" : pickerPlaceholder}</span>
                     <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
                 </button>
             </PopoverTrigger>
@@ -150,9 +150,9 @@ export function ModelPicker({ id, config, value, onChange, capability, className
                             onClick={() => choose(model)}
                         >
                             <ModelIcon model={model} />
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate">{modelOptionName(model)}</span>
-                                {modelProviderLabel(config, model) ? <span className="block truncate text-xs text-muted-foreground">{modelProviderLabel(config, model)}</span> : null}
+                            <span className="min-w-0 flex-1" title={modelOptionName(model)}>
+                                <span dir="rtl" className="block truncate">{modelOptionName(model)}</span>
+                                {modelProviderLabel(config, model) ? <span dir="rtl" className="block truncate text-xs text-muted-foreground">{modelProviderLabel(config, model)}</span> : null}
                             </span>
                             {model === current ? <CheckIcon className="size-4 shrink-0" /> : null}
                         </button>

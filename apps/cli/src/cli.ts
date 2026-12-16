@@ -32,14 +32,20 @@ export async function runCli(web: LocalWeb, entryUrl: string) {
             const urlFile = path.join(dataDirectory, ".canvas.url");
             const service = await startLocalServer({ dataDirectory, web, port, skipThirdPartyPlugins: values["skip-plugins"], mcp: development ? mcp : undefined }).catch(async (error) => {
                 // 同一目录已有服务在运行时直接复用它，不再启动第二个进程。
-                if (desktop || !(error instanceof StorageError && error.code === "WORKSPACE_LOCKED")) throw error;
+                // 端口被占（EADDRINUSE，常见于终端 CLI 版共存）时，桌面模式也先尝试复用已知健康地址，复用不了再抛错。
+                const locked = error instanceof StorageError && error.code === "WORKSPACE_LOCKED";
+                const inuse = typeof (error as NodeJS.ErrnoException).code === "string" && (error as NodeJS.ErrnoException).code === "EADDRINUSE";
+                const reusable = locked || (desktop && inuse);
+                if (!reusable) throw error;
                 const url = await readFile(urlFile, "utf8").catch(() => "");
                 if (!url || !await fetch(`${url}/health`).then((response) => response.ok, () => false)) throw error;
                 return url;
             });
             if (typeof service === "string") {
                 console.log(`无限画布已在运行，直接使用已有服务\n打开地址：${service}\n数据目录：${dataDirectory}`);
-                if (values.open) await open(service).catch(() => console.error("未能自动打开浏览器，请复制上方地址打开。"));
+                if (values.open && !desktop) await open(service).catch(() => console.error("未能自动打开浏览器，请复制上方地址打开。"));
+                // 桌面模式复用已有服务时同样上报 ready，让主进程直接接管开窗。
+                if (desktop && process.connected) process.send!({ type: "ready", url: service });
                 return;
             }
             try {
