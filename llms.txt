@@ -1,0 +1,56 @@
+# Infinite Canvas (ccssu/infinite-canvas)
+
+> 面向图片创作的开源无限画布：CLI 本地版一条命令启动，AI Agent 可通过内置 MCP 通道读写画布、提交生成。本文件（[llms.txt 规范](https://llmstxt.org)）给 AI Agent 阅读：按「快速启动」把画布拉起来，再按「Agent 接入」把你自己接上，然后按 agent-instructions.md 的规则操作画布。
+
+## 快速启动（终端，Node.js ≥ 22）
+
+```bash
+npx -y @basketikun/infinite-canvas@latest serve --open
+```
+
+- 默认地址 `http://localhost:17371`；数据落盘 `~/.infinite-canvas/workspace`（作品、渠道密钥、插件全在里面）
+- 常用项：`--data-dir <目录>` 换工作区、`--port <端口>` 换端口、`--skip-plugins` 跳过插件启动
+- `Ctrl+C` 退出；同一数据目录已有服务时，再次 `serve` 会复用该服务并打开其页面
+
+## 从本 fork 源码启动（含内置 BizyAir 渠道种子）
+
+```bash
+git clone https://github.com/ccssu/infinite-canvas.git
+cd infinite-canvas
+pnpm install --frozen-lockfile
+pnpm dev --open
+```
+
+热更新直跑源码，无需先构建。渠道需在页面「设置」里配 API Key（BizyAir: https://www.bizyair.ai/user/api-key）。
+
+## Agent 接入（MCP）
+
+前提：画布服务已按上面方式启动。
+
+```json
+{ "mcpServers": { "infinite-canvas": { "command": "npx", "args": ["-y", "@basketikun/infinite-canvas@latest", "mcp"] } } }
+```
+
+- 或 HTTP MCP：`http://127.0.0.1:17371/mcp`
+- 或在页面「设置 → Agent配置」复制现成配置
+- `npx` 启动的是上游发布包（当前 1.0.0）；`mcp` 子命令连接已启动的画布服务，与页面共用同一进程，不需要另起服务
+- 连接后**先读操作守则**：`apps/cli/agent-instructions.md`（随 npm 包一起发布）。要点：先 `canvas_get_state` 记住 `projectId`；统一用 `canvas_create_generation_flow` 提交生成、用 `generation_get_status` 查询，别拿 submitted=成功；参考素材用真实节点 ID，不造空占位节点
+
+## 插件管理
+
+```bash
+infinite-canvas plugin add <包名>@<版本> --data-dir <目录>
+infinite-canvas plugin list / disable / remove --data-dir <目录>
+```
+
+## 安全边界
+
+CLI 本地版无登录保护，仅限个人本机使用，不要部署到服务器或开放给他人——能访问的人可以查看作品、使用你的模型密钥。多人场景请用纯 Web 版或二次开发。
+
+## 深入文档（raw 路径，Agent 可直接取）
+
+- [文档总索引](apps/docs/index.md)
+- [CLI 完整说明](apps/cli/README.md)
+- [画布 MCP 操作守则](apps/cli/agent-instructions.md)
+- [快速开始](apps/docs/content/docs/overview/quick-start.mdx)
+- [本地开发](apps/docs/content/docs/development/local-development.mdx)
