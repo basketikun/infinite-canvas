@@ -49,8 +49,9 @@ function openWorkbench(origin) {
         });
         if (choice === 1) event.preventDefault();
     });
-    window.once("ready-to-show", () => window.show());
-    window.once("closed", () => { window = undefined; });
+    const showTimer = setTimeout(() => window.show(), 3500);
+    window.once("ready-to-show", () => { clearTimeout(showTimer); window.show(); });
+    window.once("closed", () => { clearTimeout(showTimer); window = undefined; });
     return window.loadURL(origin);
 }
 
