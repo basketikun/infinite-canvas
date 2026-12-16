@@ -193,7 +193,7 @@ void app.whenReady().then(() => {
         if (message.type === "failed") {
             startupError = {
                 WORKSPACE_LOCKED: "这个工作区已被占用。请先退出正在使用它的 CLI 或桌面版，再重新打开。",
-                EADDRINUSE: "启动端口已被占用。请先退出正在运行的工作台，或用 --port 选择其他端口。",
+                EADDRINUSE: "端口 17371 被其他程序占用（可能是终端里常驻的 CLI 版无限画布）。请关闭那个程序（终端 Ctrl+C）后重新打开；若要两者并存，让 CLI 版用 --port 指定其他端口。",
                 INVALID_PORT: "端口必须是 1 到 65535 之间的整数。",
             }[message.code];
         } else if (!window && message.type === "ready" && /^http:\/\/127\.0\.0\.1:\d+$/.test(message.url)) {

@@ -1,4 +1,5 @@
 import { Download, FolderPlus, ImagePlus, LoaderCircle, RotateCcw } from "lucide-react";
+import { Activity } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
@@ -53,6 +54,7 @@ export function CreateEntry({ log, actions, hidePrompt = false }: { log: CreateL
                     {entrySummary(log).map((value) => <span key={value} className="truncate">{value}</span>)}
                 </div>
                 <Button variant="ghost" size="xs" className="shrink-0" onClick={() => actions.onReuse(log)}><RotateCcw data-icon="inline-start" />复用提示词</Button>
+                <CallInspector log={log} />
             </div>
             <CreateEntryResults log={log} actions={actions} />
         </article>
@@ -214,4 +216,41 @@ function entrySummary(log: CreateLog) {
         videoSecondsLabel(log.config.videoSeconds),
         log.config.videoGenerateAudio === "true" ? "有声" : "",
     ].filter(Boolean);
+}
+
+
+/** 查看调用：拉取 private/task 的 upstream（方法/URL/状态/响应），排障直通车。 */
+export function CallInspector({ log }: { log: CreateLog }) {
+    const [open, setOpen] = useState(false);
+    const [data, setData] = useState<Array<Record<string, unknown>> | null>(null);
+    const ids = log.kind === "image" ? (log.tasks ?? []).map((task) => task.taskId) : log.kind === "video" ? (log.taskId ? [log.taskId] : []) : [];
+    const first = ids[0];
+    if (!first && !open) return null;
+    const load = async () => {
+        setData(null);
+        setOpen(true);
+        try {
+            const response = await fetch(`/api/models/task/${first}`);
+            const task = await response.json();
+            setData((task?.upstream ?? []) as Array<Record<string, unknown>>);
+        } catch { setData([]); }
+    };
+    if (!first) return null;
+    return open ? (
+        <span className="flex min-w-0 flex-1 flex-col gap-1 text-left">
+            <Button variant="ghost" size="xs" className="shrink-0" onClick={() => { setOpen(false); setData(null); }}><Activity data-icon="inline-start" />收起调用</Button>
+            {data === null ? <span className="px-1 text-[11px] text-muted-foreground">读取中…</span> : (
+                <span className="thin-scrollbar max-h-56 overflow-y-auto rounded-lg border border-border bg-muted/40 p-2 text-[11px] leading-5">
+                    {(data.length ? data : [{ _: "无调用记录" }]).map((item, index) => (
+                        <span key={index} className="block border-b border-border/60 pb-1 last:border-0 last:pb-0">
+                            <span className="font-medium">{String(item.method ?? "?")} {String(item.url ?? "?")}</span>
+                            <span className={cn("ml-2 tabular-nums", item.status === 200 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>{String(item.status ?? "?")}</span>
+                            {item.response !== undefined ? <span className="block whitespace-pre-wrap break-all text-muted-foreground">{typeof item.response === "string" ? item.response.slice(0, 500) : JSON.stringify(item.response).slice(0, 500)}</span> : null}
+                            {item.error !== undefined ? <span className="block whitespace-pre-wrap break-all text-red-600 dark:text-red-400">{String(item.error).slice(0, 300)}</span> : null}
+                        </span>
+                    ))}
+                </span>
+            )}
+        </span>
+    ) : <Button variant="ghost" size="xs" className="shrink-0" onClick={() => void load()}><Activity data-icon="inline-start" />查看调用</Button>;
 }
