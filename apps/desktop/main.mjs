@@ -12,6 +12,7 @@ let stopping = false;
 let startupError;
 
 app.on("window-all-closed", () => app.quit());
+app.on("activate", () => { if (!window && lastOrigin) void openWorkbench(lastOrigin).catch(() => {}); });
 app.on("will-quit", (event) => {
     if (!host) return;
     event.preventDefault();
@@ -19,7 +20,9 @@ app.on("will-quit", (event) => {
     if (host.connected) host.disconnect();
 });
 
+let lastOrigin;
 function openWorkbench(origin) {
+    lastOrigin = origin;
     window = new BrowserWindow({
         title: "无限画布", width: 1280, height: 840, show: false,
         webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
@@ -79,48 +82,17 @@ function writeKey(dataDirectory, key) {
     return true;
 }
 
-function promptApiKey() {
-    return new Promise((resolve) => {
-        const w = new BrowserWindow({ width: 480, height: 232, show: false, resizable: false, minimizable: false, maximizable: false, webPreferences: { sandbox: true, contextIsolation: true } });
-        let settled = false;
-        const finish = (v) => { if (!settled) { settled = true; try { w.destroy(); } catch {} resolve(v); } };
-        w.once("ready-to-show", () => { w.show(); w.focus(); });
-        w.on("closed", () => finish(null));
-        w.loadURL("data:text/html," + encodeURIComponent(`<html><body style="font:14px -apple-system,system-ui;padding:22px;background:#f7f7f5;margin:0">
-<h3 style="margin:0 0 4px">配置 BizyAir API Key</h3>
-<p style="color:#667;margin:0 0 12px">获取：bizyair.ai → 右上角头像 → 我的资料 → API 密钥</p>
-<input id="k" placeholder="sk-..." autofocus style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px;font-size:14px">
-<div style="margin-top:14px;text-align:right">
-<button id="cancel" style="padding:8px 16px;border:none;background:#e7e7e4;border-radius:8px;margin-right:8px">稍后再说</button>
-<button id="ok" style="padding:8px 18px;border:none;background:#111;color:#fff;border-radius:8px">保存</button>
-</div>
-<script>
-const done=(v)=>window.__r(v);
-document.getElementById('ok').onclick=()=>done(document.getElementById('k').value.trim()||null);
-document.getElementById('cancel').onclick=()=>done(null);
-document.addEventListener('keydown',e=>{if(e.key==='Enter')done(document.getElementById('k').value.trim()||null);if(e.key==='Escape')done(null)});
-</script></body></html>`));
-        w.webContents.once("did-finish-load", () => {
-            w.webContents.executeJavaScript("new Promise(r=>{window.__r=v=>r(v)})", true)
-                .then((v) => finish(typeof v === "string" && v ? v : null))
-                .catch(() => finish(null));
-        });
-    });
-}
-
 async function bizyairOnboard(dataDirectory) {
     try {
         const need = bizyairNeedKey(dataDirectory);
         if (need.skip) return;
-        const choice = dialog.showMessageBoxSync(new BrowserWindow({ show: false }), {
-            type: "question", title: "配置 BizyAir",
-            message: "检测到尚未配置 BizyAir API Key。",
-            detail: "BizyAir 已设为默认渠道（Official / Economy / Self-hosted 三分组）。\n现在输入你的 bizyair.ai API Key？也可以稍后在画布设置里填写。",
-            buttons: ["稍后再说", "输入 API Key"], defaultId: 1, cancelId: 0,
+        const choiceIdx = dialog.showMessageBoxSync(window ?? new BrowserWindow({ show: false }), {
+            type: "info", title: "BizyAir 首次使用",
+            message: "请为 BizyAir 渠道配置 API Key 后开始使用。",
+            detail: "API Key 获取地址：https://www.bizyair.ai/user/api-key\n\n点击下方「打开获取页面」直达；拿到 Key 后，在画布右上角「设置 → 渠道 → BizyAir」任一分组粘贴保存即可（配置成功后本提示不再出现）。",
+            buttons: ["知道了", "打开获取页面"], defaultId: 1,
         });
-        if (choice !== 1) return;
-        const key = await promptApiKey();
-        if (key) writeKey(dataDirectory, key);
+        if (choiceIdx === 1) void shell.openExternal("https://www.bizyair.ai/user/api-key").catch(() => {});
     } catch (error) { console.error("[bizyair-onboard]", error); }
 }
 
@@ -150,8 +122,8 @@ void app.whenReady().then(() => {
             }[message.code];
         } else if (!window && message.type === "ready" && /^http:\/\/127\.0\.0\.1:\d+$/.test(message.url)) {
             void (async () => {
-                try { await bizyairOnboard(join(app.getPath("home"), ".infinite-canvas", "workspace")); } catch (e) { console.error("[bizyair-onboard]", e); }
                 try { await openWorkbench(message.url); } catch { if (!stopping) { dialog.showErrorBox("无法打开无限画布", "工作台页面未能加载，请重新启动。"); app.quit(); } }
+                try { await bizyairOnboard(join(app.getPath("home"), ".infinite-canvas", "workspace")); } catch (e) { console.error("[bizyair-onboard]", e); }
             })();
         }
     });
