@@ -102,7 +102,8 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const standard = <div className="flex h-full min-h-0 min-w-0">
         {sidebar && isDesktop ? <AppSidebar items={items} brand={brand} collapsed={sidebarCollapsed} onToggle={toggleSidebar} /> : null}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {sidebar && isDesktop ? <AppTopBar actions={actions} /> : sidebar && !isDesktop ? <div>{navigation}</div> : null}
+            {/* 画布编辑页保留顶栏（含可点 logo 回首页）；非画布页沿用原有布局。 */}
+            <AppTopBar brand={canvas ? brand : undefined} actions={actions} />
             {page}
         </div>
     </div>;
