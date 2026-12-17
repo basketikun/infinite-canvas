@@ -103,6 +103,14 @@
   </tr>
   <tr>
     <td width="190" align="center">
+      <a href="https://khala.online/" target="_blank" rel="noopener noreferrer"><img src="assets/khala.png" height="80" alt="卡拉 Khala"></a>
+    </td>
+    <td>
+      <strong><a href="https://khala.online/" target="_blank" rel="noopener noreferrer">无限画布 × 卡拉 Khala</a>｜一张画布，一个 Key，让灵感不断线。</strong> 🎨 GPT-Image 系列 0.015 元/张（约 $0.0022/张），首充 10 元可出 720 张！ 🧠 一个 Key 接入 GPT、Claude、DeepSeek、Grok 等主流模型，兼容 OpenAI API，支持多线路自动切换。内置在线生图、生视频及无限画布。 💰 1 元起充，无最低消费，未用充值余额可全额退回。 🏢 企业主体运营 · 对公转账 · 合同签约 · 专票/普票均可开具。👉 <a href="https://khala.online/" target="_blank" rel="noopener noreferrer">立即体验</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="190" align="center">
       <a href="https://www.packyapi.com/register?aff=34VV" target="_blank" rel="noopener noreferrer"><img src="assets/packycode.png" width="163" alt="PackyCode"></a>
     </td>
     <td>
