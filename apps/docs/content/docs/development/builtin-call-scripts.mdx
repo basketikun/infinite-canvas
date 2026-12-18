@@ -80,6 +80,20 @@ Chat Completions 音频需使用支持音频输出的模型。脚本请求 `moda
 
 创建后保存 `request_id`，通过 `GET /v1/videos/{request_id}` 查询：`pending` 继续等待，`done` 且 `video.respect_moderation` 为 true 时返回 `video.url`，其余失败或无成品状态结束任务。沿用应用现有的取消、轮询和刷新恢复流程。请求与返回结构依据 [Grok2API 视频实现](https://github.com/chenyme/grok2api/blob/e2fd7ab481a30a1965bb61395d437154cf247c92/backend/internal/transport/http/inference/handler.go#L179)。
 
+## 使用 Pixel Router
+
+建议用 CLI 或桌面版，由本地服务保管密钥并发起请求。纯 Web 版密钥保存在浏览器，跨域请求需要可信的本地代理，并且代理必须转发 `Idempotency-Key`。
+
+1. 添加渠道，地址填 `https://pixelrouter.ai`（可带 `/v1`），模型列表格式选 OpenAI，在分组中填写 [API Key](https://pixelrouter.ai/dashboard?tab=keys)。
+2. 拉取模型或手工添加模型 ID，例如 `bytedance/seedream-5-5` 和 `alibaba/wan-3-0-video`。在「调用方式」中分别选择「Pixel Router 协议生图」和「Pixel Router 协议视频」。不要沿用按模型名称预选的其他脚本。
+3. 需要自动选模型时，手工添加 `auto`。同时使用图片和视频自动路由时，在两个分组中分别添加 `auto` 并选择对应脚本。
+
+可先使用[沙盒密钥](https://pixelrouter.ai/dashboard?mode=sandbox&tab=keys)和模拟余额试跑。沙盒只返回已有样例，不接受参考素材，也不使用时长和分辨率。Live 密钥会产生实际费用。每次最多 0.25 美元（一张图片）或 2 美元（一条视频）。脚本先报价，自动路由会锁定模型后重新报价，再检查余额和密钥额度。超限不提交。需要更改上限时，可在「另存修改」中调整 `maxCost`，然后为模型选择该副本。
+
+图片支持文生图和多图编辑，数量请设为 1。视频支持文生、首尾帧和全能参考。首尾帧模式按图片顺序提交，比例跟随首帧。全能参考按类别保留图片、视频和音频顺序。具体组合以[模型能力](https://pixelrouter.ai/models)和报价为准。画布的图片质量、透明背景、视频声音和水印开关不会传给此协议。
+
+参考素材须为服务可读取的公开 HTTPS 链接。已配置「设置 → 对象存储」时，本地参考文件会先上传到自己的公开存储桶，再发起报价，报价失败也不会自动删除文件。不要提交私密素材。视频返回任务 ID 后可恢复查询。提交时连接中断或等待超时，请先到 [Pixel Router](https://pixelrouter.ai/dashboard) 核对任务，再决定是否重新生成。
+
 ## 使用 Agnes
 
 渠道地址填写 `https://apihub.agnes-ai.com`（也可带 `/v1`），密钥填写 Agnes 的 API Key。添加模型后选择对应用途，并将「调用方式」设为「Agnes 协议生图」「Agnes 协议视频」或「Agnes 协议文本」，例如：
@@ -98,10 +112,11 @@ Chat Completions 音频需使用支持音频输出的模型。脚本请求 `moda
 
 ## 视频协议
 
-内置视频共 11 个独立脚本，源码位于 `packages/model-runtime/src/call-scripts/`。同一协议的生成模式合并为一个条目，按模型与参考素材选择；每个条目可单独编辑和导出，导出的源码可独立运行。
+内置视频共 12 个独立脚本，源码位于 `packages/model-runtime/src/call-scripts/`。同一协议的生成模式合并为一个条目，按模型与参考素材选择；每个条目可单独编辑和导出，导出的源码可独立运行。
 
 | 协议 | 创建路径（原生） | 素材与模型要求 |
 | --- | --- | --- |
+| Pixel Router | `/v1/generations` | 按报价锁定模型，支持自动路由、首尾帧和多素材参考 |
 | Seedance | `/api/v3/contents/generations/tasks` | 豆包 / 火山方舟；文生、首尾帧、图片/视频/音频参考；模型填 Model ID 或 `ep-...` |
 | Wan | `/api/v1/services/aigc/{video-generation,image2video}/video-synthesis` | 一个脚本按模型选择文生、图生、首尾帧、音频驱动或多素材格式 |
 | Kling | `/v1/videos/text2video`、`/v1/videos/image2video` | 无图片时文生，有图片时图生；支持首帧与可选尾帧，分组密钥填写已签发的 JWT |

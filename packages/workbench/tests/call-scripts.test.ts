@@ -30,7 +30,11 @@ const options = {
     text: {},
 };
 
+const token = "01234567-abcd-4123-8123-0123456789ab";
+
 type Input = {
+    baseUrl?: string;
+    apiKey?: string;
     model?: string;
     images?: string[];
     videos?: string[];
@@ -69,7 +73,9 @@ async function checkCase(script: CallScript, sample: Case) {
         if (response instanceof Error) throw response;
         return structuredClone(response);
     };
-    const main = new Function(script.source + "\nreturn main;")();
+    const main = new Function("crypto", script.source + "\nreturn main;")({ randomUUID: () => token });
+    const baseUrl = sample.input?.baseUrl || root + "/v1";
+    const headers = sample.input?.apiKey ? { Authorization: "Bearer " + sample.input.apiKey } : bearer;
     let result: unknown;
     let failure: unknown;
     try {
@@ -90,10 +96,11 @@ async function checkCase(script: CallScript, sample: Case) {
             utils: {
                 request,
                 http: {
-                    url: (path: string) => root + "/v1" + path,
-                    post: (path: string, data: unknown, config: Partial<Request> = {}) => request({ method: "post", url: root + "/v1" + path, headers: bearer, data, ...config }),
-                    get: (path: string, config: Partial<Request> = {}) => request({ method: "get", url: root + "/v1" + path, headers: bearer, ...config }),
+                    url: (path: string) => baseUrl + path,
+                    post: (path: string, data: unknown, config: Partial<Request> = {}) => request({ method: "post", url: baseUrl + path, data, ...config, headers: { ...headers, ...config.headers } }),
+                    get: (path: string, config: Partial<Request> = {}) => request({ method: "get", url: baseUrl + path, ...config, headers: { ...headers, ...config.headers } }),
                 },
+                poll: async (get: () => Promise<unknown>, extract: (state: unknown) => unknown) => extract(await get()),
                 stream: async (value: Request, onEvent: (event: unknown) => void) => {
                     const events = await request({ ...value, method: "post" }) as unknown[];
                     for (const event of events) onEvent(event);
@@ -428,6 +435,132 @@ const fixtures: Fixture[] = [
         }],
     },
 ];
+
+// Pixel Router 需先按指定模型报价，再以该价格为上限提交。只在创建请求发送幂等键。
+const pixelBase = "https://pixelrouter.ai/v1";
+const pixel = { baseUrl: pixelBase, apiKey: "pr_live_" + "a".repeat(64) };
+const demo = { baseUrl: pixelBase, apiKey: "pr_test_" + "b".repeat(48) };
+const liveId = "live_01234567-abcd-4123-8123-0123456789ab";
+const sampleId = "gen_01234567-abcd-4123-8123-0123456789ab";
+const imageQuote = { sandbox: false, model: "bytedance/seedream-5-5", type: "image", cost_usd: 0.04 };
+const videoQuote = { sandbox: false, model: "alibaba/wan-3-0-video", type: "video", cost_usd: 0.5 };
+const funds = { sandbox: false, available_usd: 1, frozen: false };
+const imageInput = { type: "image", model: imageQuote.model, prompt: "测试提示词", aspect_ratio: "16:9", resolution: "1k", max_cost: 0.25 };
+const videoInput = { type: "video", model: videoQuote.model, prompt: "测试提示词", duration: 6, resolution: "720p", max_cost: 2 };
+const frameInput = { ...videoInput, first_frame: imageUrl, last_frame: lastImageUrl };
+const demoInput = { type: "video", model: videoQuote.model, prompt: "测试提示词", aspect_ratio: "16:9", max_cost: 2 };
+
+function pixelStep(path: string, response: unknown, data?: unknown, key = pixel.apiKey): Step {
+    const headers: Record<string, string> = { Authorization: "Bearer " + key };
+    if (path === "/generations") headers["Idempotency-Key"] = token;
+    return { method: data ? "post" : "get", url: pixelBase + path, data, headers, response };
+}
+
+fixtures.push({
+    id: "pixelrouter-image",
+    cases: [
+        {
+            name: "自动选模型后锁定报价，转换像素比并轮询图片",
+            input: { ...pixel, model: "auto", options: { ratio: "1536:864" } },
+            steps: [
+                pixelStep("/quotes", imageQuote, { ...imageInput, model: "auto" }),
+                pixelStep("/quotes", imageQuote, imageInput),
+                pixelStep("/balance", funds),
+                pixelStep("/generations", { ...imageQuote, id: liveId, status: "pending" }, { ...imageInput, max_cost: 0.04 }),
+                pixelStep("/generations/" + liveId, { ...imageQuote, id: liveId, status: "completed", output: imageUrl }),
+            ],
+            result: [imageUrl],
+        },
+        {
+            name: "按顺序提交编辑参考图，直接返回同步结果",
+            input: { ...pixel, model: imageQuote.model, images: [imageUrl, lastImageUrl], options: { ratio: "16:9" } },
+            steps: [
+                pixelStep("/quotes", imageQuote, { ...imageInput, reference_images: [imageUrl, lastImageUrl] }),
+                pixelStep("/balance", funds),
+                pixelStep("/generations", { ...imageQuote, id: liveId, status: "completed", output: imageUrl },
+                    { ...imageInput, reference_images: [imageUrl, lastImageUrl], max_cost: 0.04 }),
+            ],
+            result: [imageUrl],
+        },
+        {
+            name: "拒绝批量请求，不产生多次扣费",
+            input: { ...pixel, options: { count: 2 } },
+            steps: [], error: /request failed/,
+        },
+        {
+            name: "无效密钥在读取本地素材前被拒绝",
+            input: { ...pixel, apiKey: "pr_live_invalid", images: ["blob:image"] },
+            steps: [], error: /MODEL_INVALID_KEY/,
+        },
+        {
+            name: "报价和密钥必须属于同一模式",
+            input: { ...pixel, model: imageQuote.model, options: { ratio: "16:9" } },
+            steps: [pixelStep("/quotes", { ...imageQuote, sandbox: true }, imageInput)],
+            error: /request failed/,
+        },
+        {
+            name: "拒绝高于单张上限的报价",
+            input: { ...pixel, model: imageQuote.model, options: { ratio: "16:9" } },
+            steps: [pixelStep("/quotes", { ...imageQuote, cost_usd: 0.26 }, imageInput)],
+            error: /request failed/,
+        },
+    ],
+}, {
+    id: "pixelrouter-video",
+    cases: [
+        {
+            name: "首尾帧跟随图片比例，提交后保存回执",
+            input: { ...pixel, model: videoQuote.model, images: [imageUrl, lastImageUrl] },
+            steps: [
+                pixelStep("/quotes", videoQuote, frameInput),
+                pixelStep("/balance", funds),
+                pixelStep("/generations", { ...videoQuote, id: liveId, status: "pending" }, { ...frameInput, max_cost: 0.5 }),
+            ],
+            result: { id: liveId },
+        },
+        {
+            name: "多素材参考保留图片、视频及音频，密钥余额不足不提交",
+            input: { ...pixel, model: videoQuote.model, images: [imageUrl], videos: [videoUrl], audios: [audioUrl], options: { mode: "reference" } },
+            steps: [
+                pixelStep("/quotes", videoQuote, { ...videoInput, aspect_ratio: "16:9", reference_images: [imageUrl], reference_videos: [videoUrl], reference_audio: [audioUrl] }),
+                pixelStep("/balance", { ...funds, key_remaining_usd: 0.1 }),
+            ],
+            error: /MODEL_LIMITED/,
+        },
+        {
+            name: "沙盒文生视频不传真实生成参数，补全示例地址",
+            input: { ...demo, model: videoQuote.model },
+            steps: [
+                pixelStep("/quotes", { ...videoQuote, sandbox: true }, demoInput, demo.apiKey),
+                pixelStep("/balance", { ...funds, sandbox: true }, undefined, demo.apiKey),
+                pixelStep("/generations", { ...videoQuote, sandbox: true, id: sampleId, status: "completed", output: "/media/sample.mp4" },
+                    { ...demoInput, max_cost: 0.5 }, demo.apiKey),
+            ],
+            result: "https://pixelrouter.ai/media/sample.mp4",
+        },
+        {
+            name: "沙盒拒绝参考素材，不读取本地文件",
+            input: { ...demo, images: ["blob:image"] },
+            steps: [], error: /request failed/,
+        },
+        {
+            name: "首尾帧模式不丢弃第三张图",
+            input: { ...pixel, images: [imageUrl, lastImageUrl, imageUrl] },
+            steps: [], error: /SCRIPT_VIDEO_REFERENCES_UNSUPPORTED/,
+        },
+        {
+            name: "查询时拒绝无效回执",
+            input: { ...pixel, taskId: "../balance" },
+            steps: [], error: /MODEL_RESULT_MISSING/,
+        },
+        ...["pending", "unknown", "failed", "completed"].map((status) => ({
+            name: "仅凭回执恢复视频 " + status,
+            input: { ...pixel, model: "auto", taskId: liveId },
+            steps: [pixelStep("/generations/" + liveId, { ...videoQuote, id: liveId, status, output: videoUrl })],
+            result: status === "completed" ? { status, result: { url: videoUrl } } : { status: status === "unknown" ? "pending" : status },
+        })),
+    ],
+});
 
 type VideoFixture = {
     id: string;
