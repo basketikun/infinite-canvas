@@ -24,11 +24,22 @@ const NODE_GAP = 40;
 
 /** 新节点与已有节点重叠时向右顺延，保持原有行排布；分组框与其成员的重叠属于正常包含，不处理。 */
 function avoidOverlap(node: CanvasNodeData, nodes: CanvasNodeData[]) {
-    const others = nodes.filter((item) => item.type !== CanvasNodeType.Group);
-    let hit: CanvasNodeData | undefined;
-    while (hit = others.find((item) => node.position.x < item.position.x + item.width && item.position.x < node.position.x + node.width && node.position.y < item.position.y + item.height && item.position.y < node.position.y + node.height)) {
-        node.position = { x: hit.position.x + hit.width + NODE_GAP, y: node.position.y };
+    const nodeTop = node.position.y;
+    const nodeBottom = nodeTop + node.height;
+    const sameRow: CanvasNodeData[] = [];
+    for (const item of nodes) {
+        if (item.type === CanvasNodeType.Group) continue;
+        if (nodeTop < item.position.y + item.height && item.position.y < nodeBottom) sameRow.push(item);
     }
+    if (!sameRow.length) return;
+    sameRow.sort((a, b) => a.position.x - b.position.x);
+    let x = node.position.x;
+    for (const item of sameRow) {
+        if (item.position.x >= x + node.width) break;
+        const itemRight = item.position.x + item.width;
+        if (x < itemRight) x = itemRight + NODE_GAP;
+    }
+    if (x !== node.position.x) node.position = { x, y: nodeTop };
 }
 
 /**
@@ -42,7 +53,7 @@ export function prepareCanvasAgentOps(snapshot: CanvasAgentSnapshot, ops: Canvas
     for (const [index, op] of ops.entries()) {
         if (op.type === "run_generation") continue;
         if (op.type === "set_viewport") { viewport = op.viewport; continue; }
-        if (op.type === "select_nodes") { selectedNodeIds = op.ids.filter((id) => graph.nodes.some((node) => node.id === id)); continue; }
+        if (op.type === "select_nodes") { const existing = new Set(graph.nodes.map((node) => node.id)); selectedNodeIds = op.ids.filter((id) => existing.has(id)); continue; }
         let documentOp: CanvasDocumentOp;
         if (op.type === "add_node") {
             const type = op.nodeType ?? CanvasNodeType.Text;
@@ -63,15 +74,16 @@ export function prepareCanvasAgentOps(snapshot: CanvasAgentSnapshot, ops: Canvas
         } else {
             documentOp = op;
             if (op.type === "set_group_members") selectedNodeIds = [op.groupId];
-            if (op.type === "ungroup_nodes") selectedNodeIds = graph.nodes.filter((node) => op.ids.includes(node.id) || (node.metadata?.groupId && op.ids.includes(node.metadata.groupId))).map((node) => node.id);
+            if (op.type === "ungroup_nodes") { const targetIds = new Set(op.ids); selectedNodeIds = graph.nodes.filter((node) => targetIds.has(node.id) || (node.metadata?.groupId && targetIds.has(node.metadata.groupId))).map((node) => node.id); }
         }
         graph = applyOps(graph, [documentOp]);
         documentOps.push(documentOp);
-        selectedNodeIds = selectedNodeIds.filter((id) => graph.nodes.some((node) => node.id === id));
+        if (selectedNodeIds.length) { const existing = new Set(graph.nodes.map((node) => node.id)); selectedNodeIds = selectedNodeIds.filter((id) => existing.has(id)); }
     }
+    const finalNodeById = new Map(graph.nodes.map((item) => [item.id, item]));
     const generations = ops.flatMap((op) => {
         if (op.type !== "run_generation") return [];
-        const node = graph.nodes.find((item) => item.id === op.nodeId);
+        const node = finalNodeById.get(op.nodeId);
         if (!node) throw new Error("NODE_NOT_FOUND");
         const mode = node.type === "text" || node.type === "image" || node.type === "audio" || node.type === "video" ? node.type : getNodeDefinition(node.type)?.useBuiltinPanel?.mode;
         if (!mode || op.mode && op.mode !== mode) throw new Error("INVALID_ARGUMENTS");
