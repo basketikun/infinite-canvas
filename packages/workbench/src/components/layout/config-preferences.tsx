@@ -116,6 +116,13 @@ export function ConfigPreferences() {
             <label htmlFor={`${sectionId}-focus`} className="text-sm">选中自动居中</label>
             <SettingsNetworkSwitch id={`${sectionId}-focus`} checked={config.autoFocusOnSelect} onCheckedChange={(checked) => updateConfig("autoFocusOnSelect", checked)} />
         </div>
+        <div className="settings-network generation-workspace-controls mb-6">
+            <div className="flex min-h-8 items-center justify-between gap-3">
+                <label htmlFor={`${sectionId}-thumbnails`} className="text-sm">生成图片缩略图</label>
+                <SettingsNetworkSwitch id={`${sectionId}-thumbnails`} checked={config.generateImageThumbnails} onCheckedChange={(checked) => updateConfig("generateImageThumbnails", checked)} aria-describedby={`${sectionId}-thumbnails-help`} />
+            </div>
+            <p id={`${sectionId}-thumbnails-help`} className="mt-1 text-sm leading-[22px] text-(--channel-tertiary)">开启后，新生成或导入的图片会额外生成缩略图以减轻画布渲染压力；关闭时直接渲染原图，仅影响之后新增的图片。</p>
+        </div>
         <div className="generation-workspace-controls">
             <label htmlFor={`${sectionId}-system-prompt`} className="mb-2 block w-fit text-sm leading-[22px]">系统提示词</label>
             <Textarea id={`${sectionId}-system-prompt`} rows={4} className="min-h-0" value={config.systemPrompt} placeholder="例如：你是一位擅长电影感写实摄影的视觉导演。" onChange={(event) => updateConfig("systemPrompt", event.target.value)} />
