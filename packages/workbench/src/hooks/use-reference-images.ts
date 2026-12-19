@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type SetStateAction } from "r
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { nanoid } from "nanoid";
+import { normalizeMediaFile } from "@workbench/lib/media-source";
 import { imageBlobDimensions, readImageBlob, saveImageBlob } from "@workbench/services/image-storage";
 import type { ReferenceImage } from "@workbench/types/image";
 import { registerMediaAsset } from "@workbench/stores/use-asset-store";
@@ -75,7 +76,7 @@ export function useReferenceImages(limit?: number, options?: { registerAssets?: 
 
     async function addReferenceFiles(files: File[], signal: AbortSignal) {
         try {
-            const count = await add(files.filter((file) => file.type.startsWith("image/")), signal);
+            const count = await add(files.map(normalizeMediaFile).filter((file) => file.type.startsWith("image/")), signal);
             if (count && options?.registerAssets && !signal.aborted) toast.success(`已添加 ${count} 张参考图，可在「我的资产 / 默认素材」查看`, workbenchMessageOptions.success);
         } catch (error) { if (!signal.aborted) toast.error("参考图片未能添加，请确认可以读取并保存文件。", workbenchMessageOptions.error); }
     }

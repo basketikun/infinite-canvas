@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "react";
+import { normalizeMediaFile } from "@workbench/lib/media-source";
 import { imageBlobDimensions, saveImageBlob } from "@workbench/services/image-storage";
 import { holdChatDraft, useAgentChatStore, type AgentChatImage } from "@workbench/stores/use-agent-chat-store";
 
@@ -27,7 +28,7 @@ export function useAgentImages(projectId: string, threadId?: string, draftThread
     }
 
     async function addImages(files: File[]) {
-        const draft = view.draft, inputs = files.filter((file) => file.type.startsWith("image/"));
+        const draft = view.draft, inputs = files.map(normalizeMediaFile).filter((file) => file.type.startsWith("image/"));
         const history = useAgentChatStore.getState();
         if (!draft || !inputs.length || draft.adding || history.run || threadId && (history.receiving.has(threadId) || history.deletions.has(threadId))) return;
         const release = threadId && holdChatDraft(threadId), signal = draft.controller.signal;

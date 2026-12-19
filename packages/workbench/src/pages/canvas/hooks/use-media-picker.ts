@@ -7,6 +7,7 @@ import { getPluginErrorMessage, PluginError } from "@infinite-canvas/shared/plug
 import type { CanvasSession } from "@workbench/lib/canvas/canvas-session";
 import { executeCommand } from "@workbench/lib/plugins/commands";
 import { bindHostActions } from "@workbench/lib/canvas/host-actions";
+import { prepareCanvasMediaFiles } from "@workbench/lib/canvas/media-import";
 import { registerChangedCanvasAssets } from "@workbench/lib/canvas/register-canvas-asset";
 
 export function registerMediaPicker(session: CanvasSession, reportError: (message: string) => void, getPosition: () => Position) {
@@ -39,8 +40,15 @@ export function registerMediaPicker(session: CanvasSession, reportError: (messag
             const cancel = () => { controller.abort(new PluginError("PLUGIN_SCOPE_CLOSED")); };
             const select = () => {
                 if (pending !== cancel || signal.aborted) return;
-                const files = Array.from(input.files ?? []);
-                if (!files.length) { cancel(); return; }
+                const rawFiles = Array.from(input.files ?? []);
+                if (!rawFiles.length) { cancel(); return; }
+                const { files, skippedCount } = prepareCanvasMediaFiles(rawFiles);
+                if (!files.length) {
+                    toast.warning("仅支持导入图片、视频或音频文件", workbenchMessageOptions.warning);
+                    release();
+                    return;
+                }
+                if (skippedCount > 0) toast.warning(`已跳过 ${skippedCount} 个不支持的文件`, workbenchMessageOptions.warning);
                 pending = undefined;
                 removeInput();
                 const before = session.getSnapshot().nodes;

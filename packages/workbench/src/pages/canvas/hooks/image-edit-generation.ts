@@ -103,7 +103,7 @@ export function createImageEditCommands(generation: ImageEditGeneration) {
                     nodes.push({ id: maskId, type: CanvasNodeType.Image, title: "遮罩标注", position: { x: node.position.x, y: node.position.y + node.height + 96 }, width: node.width, height: node.height, metadata: imageMetadata(image) });
                     references.push({ id: maskId, name: "mask.png", type: image.mimeType || "image/png", dataUrl: image.url, storageKey: image.storageKey });
                 }
-                generationMetadata = config ? buildImageGenerationMetadata("edit", config, 1, references) : undefined;
+                generationMetadata = config ? buildImageGenerationMetadata("edit", config, 1, references, mask ? "mask" : "angle") : undefined;
                 nodes.push({ id: childId, type: CanvasNodeType.Image, title: mask ? mask.prompt.slice(0, 32) || "局部编辑结果" : buildAngleLabel((input as AngleInput).params), position: { x: node.position.x + node.width + 96, y: node.position.y }, width: size.width, height: size.height, metadata: generate ? { prompt, status: "loading", ...generationMetadata } : { prompt } });
                 signal.throwIfAborted();
                 if (generate) {

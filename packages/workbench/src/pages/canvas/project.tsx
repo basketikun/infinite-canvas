@@ -52,7 +52,7 @@ import { useNodeInfo } from "@workbench/pages/canvas/hooks/use-node-info";
 import { useCanvasClearConfirmation } from "@workbench/pages/canvas/hooks/use-canvas-clear-confirmation";
 import { useCanvasProjectExport } from "@workbench/pages/canvas/hooks/use-canvas-project-export";
 import { useCanvasProjectMenu } from "@workbench/pages/canvas/hooks/use-canvas-project-menu";
-import { registerCanvasMediaImport } from "@workbench/lib/canvas/media-import";
+import { prepareCanvasMediaFiles, registerCanvasMediaImport } from "@workbench/lib/canvas/media-import";
 import { registerCanvasAssetInsert } from "@workbench/lib/canvas/asset-insert";
 import { registerCanvasNodeActions } from "@workbench/lib/canvas/node-actions";
 import { registerCanvasNodeMenus } from "@workbench/lib/canvas/node-menus";
@@ -69,7 +69,6 @@ import { getConnectionTargetAnchor, normalizeConnection } from "@workbench/lib/c
 import {
     audioExtension,
     imageExtension,
-    isAudioFile,
     resetInterruptedGeneration,
 } from "@workbench/lib/canvas/canvas-generation-helpers";
 import { getNodeDefinition, useNodeRegistryVersion } from "@workbench/lib/canvas/node-registry";
@@ -1044,10 +1043,16 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
     const handleDrop = useCallback(
         (event: ReactDragEvent<HTMLDivElement>) => {
             event.preventDefault();
-            const files = Array.from(event.dataTransfer.files).filter(
-                (item) => item.type.startsWith("image/") || item.type.startsWith("video/") || isAudioFile(item),
-            );
-            if (!files.length) return;
+            const rawFiles = Array.from(event.dataTransfer.files);
+            if (!rawFiles.length) return;
+            const { files, skippedCount } = prepareCanvasMediaFiles(rawFiles);
+            if (!files.length) {
+                toast.warning("仅支持导入图片、视频或音频文件", workbenchMessageOptions.warning);
+                return;
+            }
+            if (skippedCount > 0) {
+                toast.warning(`已跳过 ${skippedCount} 个不支持的文件`, workbenchMessageOptions.warning);
+            }
 
             const position = screenToCanvas(event.clientX, event.clientY);
             const before = session.getSnapshot().nodes;
@@ -1057,7 +1062,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
                 if (!commandOptions.scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error);
             });
         },
-        [commandOptions, screenToCanvas],
+        [commandOptions, screenToCanvas, session],
     );
 
     const preventCanvasContextMenu = useCallback((event: ReactMouseEvent) => {

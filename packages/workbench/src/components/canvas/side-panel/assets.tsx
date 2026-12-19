@@ -13,6 +13,7 @@ import { assetKindLabels } from "@workbench/constant/labels";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { toCanvasAssetInput } from "@workbench/lib/asset-utils";
 import { runPluginCallback } from "@workbench/lib/plugins/runtime";
+import { normalizeMediaFile } from "@workbench/lib/media-source";
 import { saveMediaAsset } from "@workbench/services/asset-upload";
 import { getImagePreviewRevision, loadImagePreview, previewUrlFor, subscribeImagePreviews } from "@workbench/services/image-storage";
 import { useAssetStore, type Asset } from "@workbench/stores/use-asset-store";
@@ -59,8 +60,9 @@ export function CanvasAssetsTab({ ctx, view }: ComponentProps<PluginCanvasSideTa
         try {
             const added = await runPluginCallback(ctx, "builtin:assets", "upload", async () => {
                 let count = 0;
-                for (const file of files) {
+                for (const rawFile of files) {
                     ctx.signal.throwIfAborted();
+                    const file = normalizeMediaFile(rawFile);
                     const kind = file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : null;
                     if (!kind) continue;
                     await saveMediaAsset(file, kind, { title: file.name || assetKindLabels[kind], folderId: folderId === allAssetsFolderId ? undefined : folderId }, ctx.signal);

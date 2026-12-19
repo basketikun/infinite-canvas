@@ -9,6 +9,7 @@ import type { CanvasGenerationRequest } from "@workbench/lib/canvas/node-generat
 import { uploadMediaFile } from "@workbench/services/file-storage";
 import { executeCommand } from "@workbench/lib/plugins/commands";
 import { builtinPlugin } from "@workbench/lib/plugins/registry";
+import { normalizeMediaFile } from "@workbench/lib/media-source";
 import { isAudioFile } from "./canvas-generation-helpers";
 import { audioMetadata, imageMetadata, videoMetadata } from "./canvas-node-factory";
 import { fitNodeSize } from "./canvas-node-size";
@@ -16,6 +17,12 @@ import type { CanvasSession } from "./canvas-session";
 import { prepareImage } from "./canvas-session-media";
 
 type MediaImportInput = { files: File[] } & ({ position: Position; nodeId?: string; sourceNodeId?: never } | { sourceNodeId: string; nodeId?: never; position?: never });
+
+export function prepareCanvasMediaFiles(input: readonly File[]) {
+    const normalized = input.map(normalizeMediaFile);
+    const files = normalized.filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/") || isAudioFile(file));
+    return { files, skippedCount: normalized.length - files.length };
+}
 
 export function registerCanvasMediaImport(session: CanvasSession, requests: Map<string, CanvasGenerationRequest>) {
     const target = (nodeId: string | undefined, context: CommandContext) => {
@@ -31,7 +38,7 @@ export function registerCanvasMediaImport(session: CanvasSession, requests: Map<
         run: async ({ position, nodeId, sourceNodeId, files: input }, context) => {
             const anchorId = sourceNodeId ?? nodeId;
             const original = target(anchorId, context);
-            const files = input.filter((file) => file.type.startsWith("image/") || file.type.startsWith("video/") || isAudioFile(file));
+            const { files } = prepareCanvasMediaFiles(input);
             if (!files.length) throw new PluginError("PLUGIN_NOT_FOUND");
             const canvas = context.canvas!;
             const controller = new AbortController();

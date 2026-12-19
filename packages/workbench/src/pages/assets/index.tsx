@@ -20,6 +20,7 @@ import { getImagePreviewRevision, loadImagePreview, readImageBlob, subscribeImag
 import { assetCoverUrl, flushAssetWrites, useAssetStore, type Asset, type AssetFolder, type AssetKind } from "@workbench/stores/use-asset-store";
 import { exportAssets, importAssetPackage } from "./asset-transfer";
 import { StorageError } from "@infinite-canvas/shared/storage-data";
+import { normalizeMediaFile } from "@workbench/lib/media-source";
 import { saveMediaAsset } from "@workbench/services/asset-upload";
 import { defaultAssetFolderId } from "@infinite-canvas/shared/sync-records";
 import { AssetFolderMoveDialog, AssetFolderNameDialog, type AssetMoveTarget } from "./asset-folder-dialogs";
@@ -240,7 +241,8 @@ export default function AssetsPage() {
         const folderId = currentFolder === allAssetsFolderId ? defaultAssetFolderId : currentFolder;
         let count = 0;
         try {
-            for (const file of files) {
+            for (const rawFile of files) {
+                const file = normalizeMediaFile(rawFile);
                 const kind = file.type.startsWith("image/") ? "image" as const : file.type.startsWith("video/") ? "video" as const : file.type.startsWith("audio/") ? "audio" as const : null;
                 if (!kind) continue;
                 await saveMediaAsset(file, kind, { title: file.name, source: "导入", folderId }, signal);

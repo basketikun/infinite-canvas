@@ -12,6 +12,8 @@ export type CanvasNodeStatus = z.infer<typeof nodeStatusSchema>;
 export const generationModeSchema = z.enum(["text", "image", "video", "audio"]);
 export type CanvasGenerationMode = z.infer<typeof generationModeSchema>;
 export type CanvasImageGenerationType = "generation" | "edit";
+export const imageEditModeSchema = z.enum(["mask", "angle", "source"]);
+export type CanvasImageEditMode = z.infer<typeof imageEditModeSchema>;
 export const nodeImageSchema = z.object({
     id: z.string(), status: nodeStatusSchema, errorDetails: z.string().optional(), content: z.string(),
     storageKey: z.string().optional(), naturalWidth: z.number(), naturalHeight: z.number(), bytes: z.number(), mimeType: z.string(),
@@ -49,6 +51,7 @@ export const nodeMetadataSchema = z.object({
     errorDetails: z.string().optional(),
     fontSize: z.number().optional(),
     generationType: z.enum(["generation", "edit"]).optional(),
+    imageEditMode: imageEditModeSchema.optional(),
     model: z.string().optional(),
     reasoningEffort: z.enum(["auto", "low", "medium", "high", "xhigh"]).optional(),
     size: z.string().optional(),

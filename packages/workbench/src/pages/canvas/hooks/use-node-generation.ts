@@ -29,7 +29,7 @@ import { useAssetStore } from "@workbench/stores/use-asset-store";
 import { getDataUrlByteSize } from "@workbench/lib/image-utils";
 import { fitNodeSize } from "@workbench/lib/canvas/canvas-node-size";
 import { audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, videoMetadata } from "@workbench/lib/canvas/canvas-node-factory";
-import { buildGenerationConfig, generationReferences, getGenerationCount, hasResumableVideoTask, isGenerationCanceled, resetWebVideoSubmission, resolveMetadataReferences, sourceNodeReferenceImages } from "@workbench/lib/canvas/canvas-generation-helpers";
+import { buildGenerationConfig, generationReferences, getGenerationCount, hasResumableVideoTask, isGenerationCanceled, isStandaloneImportedImage, resetWebVideoSubmission, resolveMetadataReferences } from "@workbench/lib/canvas/canvas-generation-helpers";
 import { buildNodeGenerationContext, buildNodeResponseMessages } from "@workbench/components/canvas/canvas-node-generation";
 import type { CanvasNodeGenerationMode } from "@workbench/components/canvas/canvas-node-prompt-panel";
 import type { ReferenceVideo, ReferenceAudio } from "@workbench/types/media";
@@ -377,7 +377,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 let accepted = false;
                 try {
                     await commitCanvas([{ type: "update_node", id: nodeId, metadata: { mediaKind: "image", prompt: scene, status: NODE_STATUS_LOADING, errorDetails: undefined } }]);
-                    const refs = context.referenceImages;
+                    const refs = context.referenceImages.filter((image) => image.id !== nodeId);
                     const options = task.options(nodeId, nodeId, controller.signal);
                     const image = refs.length
                         ? await requestEdit({ ...imageConfig, count: "1" }, context.prompt, refs, options).then((items) => items[0])
@@ -431,11 +431,26 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 if (!effectivePrompt && (mode === "audio" || mode === "text" && !generationContext.referenceImages.length)) throw new PluginError("PLUGIN_OPERATION_FAILED");
                 if (mode === "image") {
                     const count = getGenerationCount(generationConfig.count);
-                    const sourceReference = sourceResource?.kind === "image" && (sourceResource.storageKey || sourceResource.url)
-                        ? [{ id: sourceNode.id, name: `${sourceNode.title || sourceNode.id}.png`, type: sourceNode.metadata?.mimeType || "image/png", dataUrl: sourceResource.url, storageKey: sourceResource.storageKey }] : [];
-                    const referenceImages = [...new Map([...sourceReference, ...generationContext.referenceImages].map((image) => [image.id, image])).values()];
+                    const upstreamImages = generationContext.referenceImages.filter((image) => image.id !== rootId);
+                    const hasSourceImage = sourceResource?.kind === "image" && Boolean(sourceResource.storageKey || sourceResource.url);
+                    const sourceImageRef = hasSourceImage
+                        ? [{ id: sourceNode.id, name: `${sourceNode.title || sourceNode.id}.png`, type: sourceNode.metadata?.mimeType || "image/png", dataUrl: sourceResource.url, storageKey: sourceResource.storageKey }]
+                        : [];
+                    // 仅当无上游参考图时：未生成过的导入/上传原图保留自身作为参考（标记 source）；此前以 source 模式编辑过的节点复用保存的原图参考，不把上次 AI 生成结果带入。
+                    const editingImportedImage = rootId === nodeId && !upstreamImages.length && hasSourceImage && isStandaloneImportedImage(sourceNode);
+                    const savedSourceImages = rootId === nodeId && !upstreamImages.length && sourceNode.metadata?.imageEditMode === "source" && sourceNode.metadata?.references?.length
+                        ? resolveMetadataReferences(sourceNode.metadata.references).images
+                        : [];
+                    const imageEditMode = editingImportedImage || savedSourceImages.length ? ("source" as const) : undefined;
+                    const referenceImages = rootId !== nodeId
+                        ? [...new Map([...sourceImageRef, ...upstreamImages].map((image) => [image.id, image])).values()]
+                        : upstreamImages.length
+                            ? upstreamImages
+                            : editingImportedImage
+                                ? sourceImageRef
+                                : savedSourceImages;
                     const generationType = referenceImages.length ? ("edit" as const) : ("generation" as const);
-                    const generationMetadata = buildImageGenerationMetadata(generationType, generationConfig, count, referenceImages);
+                    const generationMetadata = buildImageGenerationMetadata(generationType, generationConfig, count, referenceImages, imageEditMode);
                     const imageConfig = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
                     const imageIds = Array.from({ length: count }, () => nanoid());
                     begin({
@@ -662,6 +677,8 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 return;
             }
             const savedImageMetadata = node.type === CanvasNodeType.Image ? node.metadata : undefined;
+            const savedImageEditMode = savedImageMetadata?.imageEditMode;
+            const usesSavedEditReferences = Boolean(savedImageEditMode);
             const hasSavedImageMetadata = Boolean(savedImageMetadata?.generationType);
             const generationConfig =
                 hasSavedImageMetadata && savedImageMetadata
@@ -679,18 +696,23 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 throw new ModelExecutionError("MODEL_CONFIG_MISSING");
             }
 
-            const context = hasSavedImageMetadata ? null : buildNodeGenerationContext(node.id, nodesRef.current, connectionsRef.current, node.metadata?.composerContent ?? node.metadata?.prompt ?? "", commandContext.scope);
-            const prompt = savedImageMetadata?.prompt || context?.prompt || "";
-            if (!prompt) {
+            const context = usesSavedEditReferences ? null : buildNodeGenerationContext(node.id, nodesRef.current, connectionsRef.current, node.metadata?.composerContent ?? node.metadata?.prompt ?? "", commandContext.scope);
+            const upstreamImages = context ? context.referenceImages.filter((image) => image.id !== node.id) : [];
+            const prompt = usesSavedEditReferences ? (savedImageMetadata?.prompt || "") : (context?.prompt || savedImageMetadata?.prompt || "");
+            const saved = node.metadata?.references && (usesSavedEditReferences || node.type === CanvasNodeType.Video) ? resolveMetadataReferences(node.metadata.references) : undefined;
+            const retryImages = node.type === CanvasNodeType.Image
+                ? (usesSavedEditReferences ? (saved?.images ?? []) : upstreamImages)
+                : (saved?.images ?? upstreamImages);
+            const useReferenceImages = node.type === CanvasNodeType.Image
+                ? (usesSavedEditReferences || retryImages.length > 0)
+                : Boolean(retryImages.length);
+            if (!prompt && !(node.type === CanvasNodeType.Image && useReferenceImages)) {
                 toast.warning("找不到提示词，无法重试", workbenchMessageOptions.warning);
                 throw new PluginError("PLUGIN_OPERATION_FAILED");
             }
-            const generationType = savedImageMetadata?.generationType;
-            const useReferenceImages = generationType ? generationType === "edit" : Boolean(context?.referenceImages.length);
-            const sourceResource = useReferenceImages && !hasSavedImageMetadata ? readNodeResource(node, "execute", commandContext.scope) : null;
             setRunningNodeId(node.id);
             const webVideoSubmissionId = node.type === CanvasNodeType.Video && !models.tasks ? crypto.randomUUID() : undefined;
-            const controller = startGenerationRequest(node.id, node.id, node.id, new AbortController(), AbortSignal.any([commandContext.signal, ...(context ? [context.signal] : []), ...(sourceResource ? [sourceResource.signal] : [])]));
+            const controller = startGenerationRequest(node.id, node.id, node.id, new AbortController(), AbortSignal.any([commandContext.signal, ...(context ? [context.signal] : [])]));
             if (node.type !== CanvasNodeType.Text && node.type !== CanvasNodeType.Audio && node.type !== CanvasNodeType.Video) {
                 generationRequestsRef.current.get(node.id)!.mediaTarget = { revision: session.getSnapshot().revision, type: node.type, originType: node.type, slotId: imageId };
             }
@@ -698,9 +720,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             let resultAccepted = false;
             try {
                 commitCanvas([{ type: "update_node", id: node.id, metadata: { status: NODE_STATUS_LOADING, errorDetails: undefined, webVideoSubmissionId, images: node.metadata?.images?.map((image) => image.id === imageId ? { ...image, status: NODE_STATUS_LOADING, errorDetails: undefined } : image) } }]);
-                const saved = node.metadata?.references && (hasSavedImageMetadata || node.type === CanvasNodeType.Video) ? resolveMetadataReferences(node.metadata.references) : undefined;
-                const retryImages = saved?.images ?? (useReferenceImages ? (context?.referenceImages.length ? context.referenceImages : sourceNodeReferenceImages(node, commandContext.scope)) : []);
-                if (hasSavedImageMetadata && useReferenceImages && !saved?.images.length) throw new Error("参考图片已丢失，无法继续重试");
+                if (usesSavedEditReferences && !retryImages.length) throw new Error("参考图片已丢失，无法继续重试");
                 controller.signal.throwIfAborted();
                 if (node.type === CanvasNodeType.Text) {
                     if (!context) throw new PluginError("PLUGIN_OPERATION_FAILED");
@@ -751,17 +771,18 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                         bytes: uploadedImage.bytes,
                         mimeType: uploadedImage.mimeType,
                     };
-                    const generationMetadata = savedImageMetadata?.generationType
+                    const generationMetadata = usesSavedEditReferences
                         ? {
-                              generationType: savedImageMetadata.generationType,
+                              generationType: "edit" as const,
+                              imageEditMode: savedImageEditMode,
                               model: generationConfig.model,
                               size: generationConfig.size,
                               quality: generationConfig.quality,
                               ...(generationConfig.background ? { background: generationConfig.background } : {}),
-                              count: savedImageMetadata.count || 1,
-                              references: savedImageMetadata.references,
+                              count: savedImageMetadata?.count || 1,
+                              references: savedImageMetadata?.references,
                           }
-                        : buildImageGenerationMetadata(useReferenceImages ? "edit" : "generation", generationConfig, 1, retryImages);
+                        : buildImageGenerationMetadata(useReferenceImages ? "edit" : "generation", generationConfig, savedImageMetadata?.count || 1, retryImages);
                     return prev.map((item) => {
                         if (item.id !== node.id || imageId && !item.metadata?.images?.some((image) => image.id === imageId)) return item;
                         const makePrimary = !imageId || item.metadata?.primaryImageId === imageId || !(item.metadata?.storageKey || item.metadata?.content);
