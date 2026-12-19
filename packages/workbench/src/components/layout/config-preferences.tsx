@@ -1,13 +1,15 @@
-import { Check } from "lucide-react";
+import { Check, Star } from "lucide-react";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
 import { Textarea } from "@infinite-canvas/plugin-sdk/ui/textarea";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
 import { useId, useState } from "react";
 import type { ModelCapability } from "@infinite-canvas/shared/models";
 import { ModelPicker } from "@workbench/components/model-picker";
-import { generationOptionCatalog, normalizeGenerationOptions, type GenerationOptionCategory } from "@workbench/lib/generation-options";
-import { useConfigStore } from "@workbench/stores/use-config-store";
+import { generationOptionCatalog, normalizeGenerationOptions, visibleOptions, type GenerationOptionCategory } from "@workbench/lib/generation-options";
+import { computeMediaSize, computeVideoSize, inferMediaRatio, inferMediaScale, inferVideoRatio, parseVideoResolution } from "@workbench/lib/media-size";
+import { useConfigStore, type AiConfig } from "@workbench/stores/use-config-store";
 import styles from "./app-config-modal.module.css";
 import { SettingsNetworkSwitch } from "./settings-network-controls";
 
@@ -24,12 +26,40 @@ export function ConfigPreferences() {
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const options = normalizeGenerationOptions(config.generationOptions);
     const updateOptions = (category: GenerationOptionCategory, next: (typeof options)[GenerationOptionCategory]) => updateConfig("generationOptions", { ...options, [category]: next });
+    const applyDefault = (category: GenerationOptionCategory, value: string) => {
+        switch (category) {
+            case "quality": return updateConfig("quality", value);
+            case "imageScale": {
+                const currentRatio = inferMediaRatio(config.size || "auto");
+                if (value === "auto" && currentRatio === "auto") return updateConfig("size", "auto");
+                const fallbackRatio = options.imageRatio.find((option) => option.enabled && option.value !== "auto")?.value || "1:1";
+                return updateConfig("size", computeMediaSize(value, currentRatio === "auto" ? fallbackRatio : currentRatio));
+            }
+            case "imageRatio": return updateConfig("size", computeMediaSize(inferMediaScale(config.size || "auto"), value));
+            case "imageCount": return updateConfig("count", value);
+            case "videoResolution": {
+                updateConfig("vquality", value);
+                const currentRatio = inferVideoRatio(config.videoSize || "auto");
+                if (currentRatio !== "auto") updateConfig("videoSize", computeVideoSize(value, currentRatio));
+                return;
+            }
+            case "videoRatio": return updateConfig("videoSize", computeVideoSize(parseVideoResolution(config.vquality), value));
+            case "audioVoice": return updateConfig("audioVoice", value);
+            case "audioFormat": return updateConfig("audioFormat", value);
+            case "audioSpeed": return updateConfig("audioSpeed", value);
+        }
+    };
     const toggleOption = (category: GenerationOptionCategory, value: string) => {
         const current = options[category];
         const target = current.find((option) => option.value === value);
         if (!target) return;
         if (target.enabled && current.filter((option) => option.enabled).length <= 1) return;
-        updateOptions(category, current.map((option) => option.value === value ? { ...option, enabled: !option.enabled } : option));
+        const next = current.map((option) => option.value === value ? { ...option, enabled: !option.enabled } : option);
+        updateOptions(category, next);
+        if (target.enabled && readCategoryDefault(category, config) === value) {
+            const fallback = next.find((option) => option.enabled);
+            if (fallback) applyDefault(category, fallback.value);
+        }
     };
     const addOption = (category: GenerationOptionCategory, value: string, label: string) => {
         const raw = value.trim();
@@ -56,15 +86,17 @@ export function ConfigPreferences() {
             </div>
         </section>
         <section aria-labelledby={`${sectionId}-options`} className="mb-8">
-            <h3 id={`${sectionId}-options`} className="mb-1 text-sm font-semibold">生成可选项</h3>
-            <p className="mb-4 text-sm leading-[22px] text-(--channel-tertiary)">决定创作页和画布参数弹窗里出现哪些选项；具体使用哪一个仍在参数弹窗里选择。点击标签即可添加或移除，至少保留一个。</p>
+            <h3 id={`${sectionId}-options`} className="mb-1 text-sm font-semibold">生成参数与默认值</h3>
+            <p className="mb-4 text-sm leading-[22px] text-(--channel-tertiary)">决定创作页和画布新建节点的可选项与默认参数。点击标签添加或移除，至少保留一个；可在右侧选择默认值。</p>
             <div className={`${styles.channels} grid gap-x-8 gap-y-6 md:grid-cols-2`}>
                 {(Object.keys(generationOptionCatalog) as GenerationOptionCategory[]).map((category) => <OptionCategoryEditor
                     key={category}
                     label={generationOptionCatalog[category].label}
                     options={options[category]}
+                    defaultValue={readCategoryDefault(category, config)}
                     namePlaceholder={category === "quality" ? "中文名（如 超高）" : "名称（可选）"}
                     valuePlaceholder={optionValuePlaceholder(category)}
+                    onDefaultChange={(value) => applyDefault(category, value)}
                     onToggle={(value) => toggleOption(category, value)}
                     onAdd={(value, label) => addOption(category, value, label)}
                     onRestore={() => updateOptions(category, options[category].map((option) => ({ ...option, enabled: true })))}
@@ -105,11 +137,27 @@ function optionValuePlaceholder(category: GenerationOptionCategory) {
     } as Record<GenerationOptionCategory, string>)[category];
 }
 
-function OptionCategoryEditor({ label, options, namePlaceholder, valuePlaceholder, onToggle, onAdd, onRestore }: {
+function readCategoryDefault(category: GenerationOptionCategory, config: AiConfig) {
+    switch (category) {
+        case "quality": return config.quality || "auto";
+        case "imageScale": return inferMediaScale(config.size || "auto");
+        case "imageRatio": return inferMediaRatio(config.size || "auto");
+        case "imageCount": return String(Math.max(1, Math.floor(Math.abs(Number(config.count)) || 1)));
+        case "videoResolution": return parseVideoResolution(config.vquality);
+        case "videoRatio": return inferVideoRatio(config.videoSize || "auto");
+        case "audioVoice": return config.audioVoice || "alloy";
+        case "audioFormat": return config.audioFormat || "mp3";
+        case "audioSpeed": return config.audioSpeed || "1";
+    }
+}
+
+function OptionCategoryEditor({ label, options, defaultValue, namePlaceholder, valuePlaceholder, onDefaultChange, onToggle, onAdd, onRestore }: {
     label: string;
     options: { value: string; label: string; enabled: boolean }[];
+    defaultValue: string;
     namePlaceholder: string;
     valuePlaceholder: string;
+    onDefaultChange: (value: string) => void;
     onToggle: (value: string) => void;
     onAdd: (value: string, label: string) => void;
     onRestore: () => void;
@@ -117,7 +165,9 @@ function OptionCategoryEditor({ label, options, namePlaceholder, valuePlaceholde
     const [adding, setAdding] = useState(false);
     const [name, setName] = useState("");
     const [value, setValue] = useState("");
-    const enabled = options.filter((option) => option.enabled).length;
+    const enabledOptions = options.filter((option) => option.enabled);
+    const enabled = enabledOptions.length;
+    const selectableDefaults = visibleOptions(enabledOptions, defaultValue);
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
         if (!value.trim()) return;
@@ -127,29 +177,45 @@ function OptionCategoryEditor({ label, options, namePlaceholder, valuePlaceholde
         setValue("");
     };
     return <div className="min-w-0">
-        <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 truncate text-sm font-medium">{label}<span className="ml-1.5 text-xs font-normal text-(--channel-tertiary)">{enabled}/{options.length}</span></span>
             <div className="flex shrink-0 items-center gap-1">
+                <Select value={defaultValue} onValueChange={onDefaultChange}>
+                    <SelectTrigger size="sm" aria-label={`${label}默认值`} className="h-7 gap-1 px-2 text-xs">
+                        <span className="text-(--channel-tertiary)">默认</span>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {selectableDefaults.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                    </SelectContent>
+                </Select>
                 <Button type="button" variant="ghost" size="xs" onClick={() => setAdding((current) => !current)}>{adding ? "取消" : "新增"}</Button>
                 <Button type="button" variant="ghost" size="xs" disabled={enabled === options.length} onClick={onRestore}>恢复全部</Button>
             </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-            {options.map((option) => <button
-                key={option.value}
-                type="button"
-                aria-pressed={option.enabled}
-                disabled={option.enabled && enabled <= 1}
-                title={option.enabled ? enabled <= 1 ? "至少保留一个可选项" : "点击移除" : "点击添加"}
-                className={cn(
-                    "inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-60",
-                    option.enabled ? "border-foreground/25 bg-muted text-foreground" : "border-dashed text-muted-foreground hover:border-foreground/30 hover:text-foreground",
-                )}
-                onClick={() => onToggle(option.value)}
-            >
-                {option.enabled ? <Check className="size-3" aria-hidden="true" /> : null}
-                {option.label}
-            </button>)}
+            {options.map((option) => {
+                const isDefault = option.enabled && option.value === defaultValue;
+                return <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={option.enabled}
+                    disabled={option.enabled && enabled <= 1}
+                    title={isDefault ? enabled <= 1 ? "当前默认（至少保留一个可选项）" : "当前默认，点击移除" : option.enabled ? enabled <= 1 ? "至少保留一个可选项" : "点击移除" : "点击添加"}
+                    className={cn(
+                        "inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-60",
+                        isDefault
+                            ? "border-foreground bg-foreground text-background"
+                            : option.enabled
+                                ? "border-foreground/25 bg-muted text-foreground"
+                                : "border-dashed text-muted-foreground hover:border-foreground/30 hover:text-foreground",
+                    )}
+                    onClick={() => onToggle(option.value)}
+                >
+                    {isDefault ? <Star className="size-3 fill-current" aria-hidden="true" /> : option.enabled ? <Check className="size-3" aria-hidden="true" /> : null}
+                    {option.label}
+                </button>;
+            })}
         </div>
         {adding ? <form className="mt-2 flex flex-wrap items-center gap-1.5" onSubmit={submit}>
             <Input className="h-8 w-32" aria-label={`${label}选项名称`} placeholder={namePlaceholder} value={name} onChange={(event) => setName(event.target.value)} />
