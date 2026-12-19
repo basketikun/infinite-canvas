@@ -49,9 +49,12 @@ export type ScriptHost = {
     proxied?: (url: string) => boolean;
 };
 
+const VERSIONED_API_PATH = /\/v\d+(?:(?:alpha|beta)\d*)?$/i;
+
 export function buildModelApiUrl(baseUrl: string, path: string) {
     const base = baseUrl.replace(/\/+$/, "");
-    return `${base.toLowerCase().endsWith("/v1") ? base : `${base}/v1`}${path}`;
+    const pathname = base.replace(/^https?:\/\/[^/]+/i, "");
+    return `${VERSIONED_API_PATH.test(pathname) ? base : `${base}/v1`}${path}`;
 }
 
 function pluginHeaders(extra?: Record<string, string>, hasJsonBody = false): Record<string, string> {

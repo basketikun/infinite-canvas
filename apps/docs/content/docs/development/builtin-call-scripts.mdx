@@ -122,7 +122,7 @@ Kling 只选择「Kling 协议视频」，由是否连接图片决定创建路�
 
 原生查询使用各自约定：Seedance 在创建路径后加 `/{id}`；Wan 使用 `/api/v1/tasks/{id}`；Kling 在对应创建路径后加 `/{id}`；Vidu 使用 `/ent/v2/tasks/{id}/creations`；Grok 使用 `/v1/videos/{id}`；MiniMax 先查询 `/v1/query/video_generation?task_id={id}`，成功后通过 `/v1/files/retrieve?file_id=...` 获取下载链接。
 
-渠道填写服务根地址，例如方舟 `https://ark.cn-beijing.volces.com`、百炼 `https://dashscope.aliyuncs.com`；支持保留部署子目录。通用模型拉取默认走 `/v1/models`，服务没有该列表时，可在模型选择窗口手工填入模型 ID，并按服务支持的格式选择调用方式。
+渠道填写服务根地址或带版本前缀的入口地址，例如方舟 `https://ark.cn-beijing.volces.com`、`https://ark.cn-beijing.volces.com/api/v3`、`https://ark.cn-beijing.volces.com/api/plan/v3` 或百炼 `https://dashscope.aliyuncs.com`；支持保留部署子目录。通用请求与模型列表在地址未带版本前缀时默认补 `/v1`，已带 `/v3`、`/v4` 等版本后缀时直接复用原路径；服务没有模型列表接口时，可在模型选择窗口手工填入模型 ID，并按服务支持的格式选择调用方式。
 
 时长、比例、分辨率、素材组合按所选模型填写。脚本不擅自替换模型、不自动降档、不重试创建请求；未新增轮询时限。未知、失败、取消、过期或无成品的终态不会当作生成成功。通用视频设置不能表达的专用参数，可在独立脚本中按服务文档调整。
 

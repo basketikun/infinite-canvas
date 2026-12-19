@@ -80,7 +80,7 @@ export async function runTextAgent(protocol: TextAgentProtocol, args: RunPluginA
     const { config, signal } = args;
     const address = new URL(config.baseUrl);
     const version = protocol === "gemini" ? "v1beta" : "v1";
-    if (!/\/v1(?:beta)?\/?$/.test(address.pathname)) address.pathname += `${address.pathname.endsWith("/") ? "" : "/"}${version}`;
+    if (!/\/v\d+(?:(?:alpha|beta)\d*)?\/?$/i.test(address.pathname)) address.pathname += `${address.pathname.endsWith("/") ? "" : "/"}${version}`;
     const options = {
         apiKey: config.apiKey,
         baseURL: address.href.replace(/\/$/, ""),
