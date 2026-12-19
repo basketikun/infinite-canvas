@@ -9,7 +9,7 @@ import { bindHostActions } from "@workbench/lib/canvas/host-actions";
 import { commands, nodeGenerate, nodeRetry, nodeStop, nodeOpenPanel, nodeSetTextContent } from "@infinite-canvas/plugin-sdk/builtin";
 import { PluginError, getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
 import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
-import { CanvasNodeType, isCanvasTaskBinding, isWebVideoTaskOwner, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeImage, type CanvasNodeText, type CanvasWebVideoTask } from "@infinite-canvas/shared/canvas/schema/canvas";
+import { CanvasNodeType, isWebVideoTaskOwner, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeImage, type CanvasNodeText, type CanvasWebVideoTask } from "@infinite-canvas/shared/canvas/schema/canvas";
 import { NODE_DEFAULT_SIZE } from "@infinite-canvas/shared/canvas/schema/node-specs";
 import type { CanvasDocumentOp } from "@infinite-canvas/shared/canvas/ops/apply";
 import type { CanvasSession } from "@workbench/lib/canvas/canvas-session";
@@ -20,6 +20,7 @@ import { getNodeDefinition, getNodeSpec, readNodeResource } from "@workbench/lib
 import { registerCanvasNodeAsset } from "@workbench/lib/canvas/register-canvas-asset";
 import { useCanvasTasks } from "../use-canvas-tasks";
 import { models } from "@workbench/services/api/models/runtime";
+import { subscribeModelTaskChanges } from "@workbench/services/api/models/task-events";
 import { requestEdit, requestGeneration, requestImageQuestion } from "@workbench/services/api/image";
 import { requestAudioGeneration } from "@workbench/services/api/audio";
 import { createVideoGenerationTask, isVideoTaskFailed, resolveGeneratedVideo, videoChannelFingerprint, waitForVideoGenerationTask } from "@workbench/services/api/video";
@@ -315,15 +316,23 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
 
     useEffect(() => {
         if (models.tasks) {
-            for (const node of nodesRef.current) {
-                const bindings = node.metadata?.tasks?.filter((binding) => isCanvasTaskBinding(projectId, node, binding));
-                if (!bindings?.length) continue;
-                const controller = startGenerationRequest(node.id, bindings[0].sourceId);
-                void task.restore({ ...node, metadata: { ...node.metadata, tasks: bindings } }, controller).catch((error) => {
-                    if (!controller.signal.aborted) toast.error(generationErrorMessage(error), workbenchMessageOptions.error);
-                }).finally(() => finishGenerationRequest(node.id, controller));
-            }
-            return;
+            const recover = (changedTaskId: string | null, silent = false) => {
+                if (session.signal.aborted) return;
+                for (const node of session.getSnapshot().nodes) {
+                    if (generationRequestsRef.current.has(node.id)) continue;
+                    const bindings = task.recoverableBindings(node, changedTaskId);
+                    if (!bindings.length) continue;
+                    const controller = startGenerationRequest(node.id, bindings[0].sourceId);
+                    void task.restore({ ...node, metadata: { ...node.metadata, tasks: bindings } }, controller).catch((error) => {
+                        if (!silent && !controller.signal.aborted) toast.error(generationErrorMessage(error), workbenchMessageOptions.error);
+                    }).finally(() => finishGenerationRequest(node.id, controller));
+                }
+            };
+            recover(null);
+            return subscribeModelTaskChanges((changedTaskId) => {
+                if (changedTaskId) task.clearPaused(changedTaskId);
+                recover(changedTaskId, true);
+            });
         }
         const recover = () => {
             for (const node of session.getSnapshot().nodes) {

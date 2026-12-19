@@ -221,6 +221,10 @@ export class FsStorage {
         }
     }
 
+    notifyTask(taskId: string) {
+        this.notify("task", taskId, "models");
+    }
+
     installArchive(install: ArchiveInstall, clientId: string) {
         return this.commit(async () => {
             const { target } = install;

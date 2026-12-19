@@ -30,6 +30,10 @@ export class ModelTasks {
         this.ready = this.restore();
     }
 
+    private wake(taskId: string) {
+        for (const notify of this.observers.get(taskId) ?? []) notify();
+    }
+
     private async restore() {
         for (const row of await this.storage.list("task")) {
             const record = row.value as TaskRecord;
@@ -80,7 +84,7 @@ export class ModelTasks {
             const snapshot = { ...record.snapshot, ...patch, updatedAt: Date.now(), revision: randomUUID() };
             await this.storage.save("task", taskId, { ...record, snapshot }, "models");
             record.snapshot = snapshot;
-            for (const wake of this.observers.get(taskId) ?? []) wake();
+            this.wake(taskId);
         };
         const started = request ? Promise.resolve() : save({ status: "running", code: undefined, message: undefined });
         const run = async () => {
@@ -134,7 +138,8 @@ export class ModelTasks {
         };
         const done = run().catch((error) => {
             this.writeFailures.add(taskId);
-            for (const wake of this.observers.get(taskId) ?? []) wake();
+            this.wake(taskId);
+            this.storage.notifyTask(taskId);
             logger.error("Task could not be saved", { taskId, error });
         }).finally(() => this.workers.delete(taskId));
         this.workers.set(taskId, { controller, started, done });
@@ -160,7 +165,9 @@ export class ModelTasks {
             await changed;
             signal.throwIfAborted();
             if (this.writeFailures.has(taskId)) throw new ModelExecutionError("MODEL_UNAVAILABLE");
-            return (await this.storage.read<TaskRecord>("task", taskId))!.value!.snapshot;
+            const latest = await this.storage.read<TaskRecord>("task", taskId);
+            if (!latest?.value) throw new ModelExecutionError("MODEL_TASK_MISSING");
+            return latest.value.snapshot;
         } finally {
             observers.delete(wake);
             if (!observers.size) this.observers.delete(taskId);

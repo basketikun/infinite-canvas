@@ -8,6 +8,7 @@ import { workspaceConfigWrites } from "@workbench/stores/use-workspace-config-st
 import { callScriptsSaved } from "@workbench/stores/use-call-script-store";
 import type { ModelAdapter, ModelRequestOptions } from "./types";
 import { observeModels } from "./observe";
+import { subscribeModelTaskChanges } from "./task-events";
 
 async function taskRequest(url: string, init: RequestInit) {
     try {
@@ -31,33 +32,134 @@ async function readTaskResponse(url: string, init: RequestInit): Promise<ModelTa
 
 type TaskWatcher = { taskId: string; revision: string; resolve: (task: ModelTask) => void; reject: (reason: unknown) => void };
 const watchers = new Set<TaskWatcher>();
+const probing = new Set<string>();
+const reprobe = new Set<string>();
 let polling: AbortController | undefined;
+let pollingLoop = false;
+let stopTaskEvents: (() => void) | undefined;
+
+function releaseTaskEvents() {
+    if (!watchers.size && stopTaskEvents) {
+        stopTaskEvents();
+        stopTaskEvents = undefined;
+    }
+}
+
+function hasWatcherFor(taskId: string) {
+    for (const item of watchers) if (item.taskId === taskId) return true;
+    return false;
+}
+
+function resolveTask(snapshot: ModelTask) {
+    let resolved = false;
+    for (const item of [...watchers]) {
+        if (item.taskId !== snapshot.taskId) continue;
+        if (snapshot.status === "running" && snapshot.revision === item.revision) continue;
+        if (watchers.delete(item)) {
+            resolved = true;
+            item.resolve(snapshot);
+        }
+    }
+    if (!watchers.size) releaseTaskEvents();
+    return resolved;
+}
+
+function rejectTask(taskId: string, error: unknown) {
+    let rejected = false;
+    for (const item of [...watchers]) {
+        if (item.taskId !== taskId) continue;
+        if (watchers.delete(item)) {
+            rejected = true;
+            item.reject(error);
+        }
+    }
+    if (!watchers.size) releaseTaskEvents();
+    return rejected;
+}
+
+async function probeTask(taskId: string) {
+    if (probing.has(taskId)) {
+        reprobe.add(taskId);
+        return;
+    }
+    if (!hasWatcherFor(taskId)) return;
+    probing.add(taskId);
+    try {
+        const snapshot = await tasks.read(taskId);
+        if (resolveTask(snapshot)) polling?.abort();
+    } catch (error) {
+        if (error instanceof ModelExecutionError && error.code !== "MODEL_UNAVAILABLE") {
+            if (rejectTask(taskId, error)) polling?.abort();
+        } else {
+            polling?.abort();
+        }
+    } finally {
+        probing.delete(taskId);
+        if (reprobe.delete(taskId) && hasWatcherFor(taskId)) void probeTask(taskId);
+    }
+}
+
+async function refreshWatchers(taskId: string | null) {
+    if (!watchers.size) return;
+    const ids = taskId === null
+        ? [...new Set([...watchers].map((item) => item.taskId))]
+        : hasWatcherFor(taskId) ? [taskId] : [];
+    if (!ids.length) return;
+    await Promise.all(ids.map((id) => probeTask(id)));
+    if (taskId === null) {
+        if (polling) polling.abort();
+        else if (watchers.size) void pollChanges();
+    } else if (!watchers.size) {
+        polling?.abort();
+    }
+}
+
+function ensureTaskEvents() {
+    if (!stopTaskEvents) stopTaskEvents = subscribeModelTaskChanges((taskId) => { void refreshWatchers(taskId); });
+}
 
 // 所有生成共用一个长轮询，批量任务不会占满页面查询、素材与 MCP 需要的连接。
 async function pollChanges() {
-    if (polling) {
-        polling.abort();
+    if (pollingLoop) {
+        polling?.abort();
         return;
     }
-    while (watchers.size) {
-        const batch = [...watchers];
-        const controller = new AbortController();
-        polling = controller;
-        try {
-            const snapshot = await readTaskResponse("/api/models/task/changes", {
-                method: "POST", headers: { "content-type": "application/json" }, signal: controller.signal,
-                body: JSON.stringify(batch.map(({ taskId, revision }) => ({ taskId, revision }))),
-            });
-            for (const item of batch) {
-                if (item.taskId === snapshot.taskId && watchers.delete(item)) item.resolve(snapshot);
+    pollingLoop = true;
+    try {
+        while (watchers.size) {
+            const batch = [...watchers];
+            const controller = new AbortController();
+            polling = controller;
+            try {
+                const snapshot = await readTaskResponse("/api/models/task/changes", {
+                    method: "POST", headers: { "content-type": "application/json" }, signal: controller.signal,
+                    body: JSON.stringify(batch.map(({ taskId, revision }) => ({ taskId, revision }))),
+                });
+                resolveTask(snapshot);
+            } catch (error) {
+                if (!controller.signal.aborted) {
+                    const ids = [...new Set(batch.map((item) => item.taskId))];
+                    if (ids.length > 1) {
+                        await Promise.all(ids.map(async (id) => {
+                            try {
+                                const snapshot = await tasks.read(id);
+                                resolveTask(snapshot);
+                            } catch (readError) {
+                                rejectTask(id, readError);
+                            }
+                        }));
+                    } else {
+                        for (const item of batch) if (watchers.delete(item)) item.reject(error);
+                        if (!watchers.size) releaseTaskEvents();
+                    }
+                }
+            } finally {
+                if (polling === controller) polling = undefined;
             }
-        } catch (error) {
-            if (!controller.signal.aborted) {
-                for (const item of batch) if (watchers.delete(item)) item.reject(error);
-            }
-        } finally {
-            polling = undefined;
         }
+    } finally {
+        pollingLoop = false;
+        if (watchers.size) void pollChanges();
     }
 }
 
@@ -65,15 +167,17 @@ async function waitForChange(task: ModelTask, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const { promise, resolve, reject } = Promise.withResolvers<ModelTask>();
     const watcher = { taskId: task.taskId, revision: task.revision, resolve, reject };
+    ensureTaskEvents();
     watchers.add(watcher);
     const abort = () => {
         watchers.delete(watcher);
+        releaseTaskEvents();
         reject(signal?.reason);
         polling?.abort();
     };
     signal?.addEventListener("abort", abort, { once: true });
     void pollChanges();
-    try { return await promise; } finally { signal?.removeEventListener("abort", abort); }
+    try { return await promise; } finally { signal?.removeEventListener("abort", abort); releaseTaskEvents(); }
 }
 
 const tasks: NonNullable<ModelAdapter["tasks"]> = {
