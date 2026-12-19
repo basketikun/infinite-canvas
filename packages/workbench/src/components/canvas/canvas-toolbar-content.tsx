@@ -38,7 +38,20 @@ export function CanvasToolbarContent({ target, items: defaults, showLabels }: { 
                     />
                 ) : null}
             </AnimatePresence>
-            {item.active ? <motion.span layoutId={`canvas-toolbar-active-${toolbarId}`} transition={MOTION_TAB_SPRING} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-lg" style={{ background: theme.toolbar.activeBg }} /> : null}
+            <AnimatePresence>
+                {item.active ? (
+                    <motion.span
+                        key="active"
+                        initial={{ opacity: 0, scale: 0.92 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.92 }}
+                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 rounded-lg"
+                        style={{ background: theme.toolbar.activeBg }}
+                    />
+                ) : null}
+            </AnimatePresence>
             <span className="relative z-10 inline-flex items-center gap-2">
                 {item.icon ?? <Puzzle />}
                 {(item.showLabel ?? showLabels) ? <span>{item.title}</span> : null}
