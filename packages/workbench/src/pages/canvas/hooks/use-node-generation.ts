@@ -381,7 +381,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 const imageConfig = fixedRatio ? { ...generationConfig, size: computeMediaSize(scale === "auto" ? "2k" : scale, fixedRatio) } : generationConfig;
                 const context = buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, fullPrompt, commandContext.scope);
                 setRunningNodeId(nodeId);
-                const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), AbortSignal.any([commandContext.signal, context.signal]));
+                const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), context.signal);
                 generationRequestsRef.current.get(nodeId)!.mediaTarget = { type: sourceNode.type, revision: session.getSnapshot().revision };
                 let accepted = false;
                 try {
@@ -421,7 +421,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             const rootId = target.id;
             const effectivePrompt = generationContext.prompt;
             setRunningNodeId(nodeId);
-            const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), AbortSignal.any([commandContext.signal, generationContext.signal, ...(sourceResource ? [sourceResource.signal] : [])]));
+            const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), sourceResource ? AbortSignal.any([generationContext.signal, sourceResource.signal]) : generationContext.signal);
             const begin = (metadata: CanvasNodeMetadata) => {
                 const changes = { status: NODE_STATUS_LOADING, errorDetails: undefined, tasks: undefined, prompt: effectivePrompt, composerContent: prompt, ...metadata };
                 if (rootId === nodeId) {
@@ -669,7 +669,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             const retryTarget = resolveNodeRetryTarget(projectId, node, imageId, Boolean(models.tasks));
             if (retryTarget.kind === "tasks") {
                 if (generationRequestsRef.current.has(node.id)) throw new PluginError("PLUGIN_INACTIVE");
-                const controller = startGenerationRequest(node.id, retryTarget.bindings[0].sourceId, node.id, new AbortController(), commandContext.signal);
+                const controller = startGenerationRequest(node.id, retryTarget.bindings[0].sourceId, node.id);
                 try {
                     const restored = await task.restore({ ...node, metadata: { ...node.metadata, tasks: retryTarget.bindings } }, controller, true);
                     controller.signal.throwIfAborted();
@@ -678,7 +678,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 return;
             }
             if (retryTarget.kind === "video") {
-                await pollVideoNodeTask(node, false, commandContext.signal);
+                await pollVideoNodeTask(node, false);
                 return;
             }
             if (node.type === CanvasNodeType.Text && !imageId && (node.metadata?.textCount || 1) > 1) {
@@ -721,7 +721,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             }
             setRunningNodeId(node.id);
             const webVideoSubmissionId = node.type === CanvasNodeType.Video && !models.tasks ? crypto.randomUUID() : undefined;
-            const controller = startGenerationRequest(node.id, node.id, node.id, new AbortController(), AbortSignal.any([commandContext.signal, ...(context ? [context.signal] : [])]));
+            const controller = startGenerationRequest(node.id, node.id, node.id, new AbortController(), context?.signal);
             if (node.type !== CanvasNodeType.Text && node.type !== CanvasNodeType.Audio && node.type !== CanvasNodeType.Video) {
                 generationRequestsRef.current.get(node.id)!.mediaTarget = { revision: session.getSnapshot().revision, type: node.type, originType: node.type, slotId: imageId };
             }
