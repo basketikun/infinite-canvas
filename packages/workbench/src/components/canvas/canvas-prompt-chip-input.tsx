@@ -3,6 +3,8 @@ import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "rea
 import { createPortal } from "react-dom";
 import { ImagePreview } from "@workbench/components/ui/image-preview-group";
 import { FileText, Image as ImageIcon, Music2, Video } from "lucide-react";
+import { LayoutGroup, motion } from "motion/react";
+import { MOTION_POPOVER_SPRING, MOTION_TAB_SPRING } from "@workbench/components/ui/react-bits";
 
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { isImeComposing, isPlainEnterKey } from "@workbench/lib/keyboard-event";
@@ -241,43 +243,52 @@ function MentionMenu({ container, rect, references, activeIndex, theme, onSelect
     const top = clamp(showAbove ? anchor.top - gap - menuHeight : anchor.bottom + gap, 8, window.innerHeight - menuHeight - 8);
 
     return createPortal(
-        <div
+        <motion.div
             ref={menuRef}
+            initial={{ opacity: 0, scale: 0.96, y: showAbove ? 4 : -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={MOTION_POPOVER_SPRING}
             data-canvas-resource-mention-menu="true"
             data-canvas-no-zoom
             data-canvas-shortcuts-ignore
-            className="fixed z-[1100] max-h-56 w-64 overflow-y-auto rounded-xl border p-1 shadow-2xl backdrop-blur-md"
+            className={`fixed z-[1100] max-h-56 w-64 overflow-y-auto rounded-xl border p-1 shadow-2xl backdrop-blur-md ${showAbove ? "origin-bottom-left" : "origin-top-left"}`}
             style={{ left, top, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
             onPointerDown={stopCanvasInteraction}
             onMouseDown={stopCanvasInteraction}
             onClick={(event) => event.stopPropagation()}
         >
-            {references.map((reference, index) => (
-                <button
-                    key={reference.id}
-                    ref={index === activeIndex ? activeItemRef : undefined}
-                    type="button"
-                    className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition"
-                    style={{ background: index === activeIndex ? theme.toolbar.activeBg : "transparent", color: index === activeIndex ? theme.toolbar.activeText : theme.node.text }}
-                    onPointerDown={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        selectReference(reference);
-                    }}
-                    onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        selectReference(reference);
-                    }}
-                >
-                    <ReferencePreview reference={reference} />
-                    <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{reference.label}</span>
-                        <span className="block truncate opacity-65">{reference.text || reference.title}</span>
-                    </span>
-                </button>
-            ))}
-        </div>,
+            <LayoutGroup id="canvas-mention-menu">
+                {references.map((reference, index) => {
+                    const active = index === activeIndex;
+                    return (
+                        <button
+                            key={reference.id}
+                            ref={active ? activeItemRef : undefined}
+                            type="button"
+                            className="relative flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors duration-150"
+                            style={{ color: active ? theme.toolbar.activeText : theme.node.text }}
+                            onPointerDown={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                selectReference(reference);
+                            }}
+                            onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                selectReference(reference);
+                            }}
+                        >
+                            {active ? <motion.span layoutId="canvas-mention-active" transition={MOTION_TAB_SPRING} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-lg" style={{ background: theme.toolbar.activeBg }} /> : null}
+                            <span className="relative z-10 flex shrink-0 items-center"><ReferencePreview reference={reference} /></span>
+                            <span className="relative z-10 min-w-0 flex-1">
+                                <span className="block font-medium">{reference.label}</span>
+                                <span className="block truncate opacity-65">{reference.text || reference.title}</span>
+                            </span>
+                        </button>
+                    );
+                })}
+            </LayoutGroup>
+        </motion.div>,
         container,
     );
 }

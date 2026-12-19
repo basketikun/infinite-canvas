@@ -1,7 +1,9 @@
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { CircleAlert, FolderOpen, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
+import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { MOTION_EASE, Skeleton } from "@workbench/components/ui/react-bits";
 
 import type { StorageUsage } from "@infinite-canvas/shared/storage-inspection";
 import { storageInspection } from "@workbench/services/storage-inspection/runtime";
@@ -72,7 +74,27 @@ export function ConfigLocalStorage({ signal }: { signal: AbortSignal }) {
         <div className="storage-overview settings-network generation-workspace-controls space-y-4" aria-busy={loading}>
             {error && <div role="alert" className="storage-usage-error flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><CircleAlert aria-hidden className="size-4 shrink-0" />{error}</div>}
             {!usage && loading ? (
-                <div role="status" className="flex min-h-64 flex-col items-center justify-center gap-2 text-sm"><LoaderCircle aria-hidden className="size-5 animate-spin" />正在统计存储用量</div>
+                <section role="status" aria-label="正在统计存储用量" className="rounded-xl border border-(--storage-line) p-5 sm:p-6">
+                    <div className="flex items-center justify-between gap-4">
+                        <Skeleton className="h-5 w-20 rounded" />
+                        <div className="flex gap-2">
+                            <Skeleton className="h-8 w-24 rounded-md" />
+                            <Skeleton className="h-8 w-20 rounded-md" />
+                        </div>
+                    </div>
+                    <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-6">
+                        <Skeleton className="size-36 shrink-0 rounded-full sm:size-40" />
+                        <div className="w-full min-w-0 flex-1 space-y-3 sm:w-56 sm:flex-none">
+                            <Skeleton className="h-4 w-full rounded" />
+                            <Skeleton className="h-4 w-4/5 rounded" />
+                        </div>
+                        <div className="grid w-full gap-4 border-t border-(--storage-line) pt-5 lg:ml-auto lg:w-36 lg:shrink-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+                            <div className="space-y-1.5"><Skeleton className="h-3 w-14 rounded" /><Skeleton className="h-7 w-24 rounded" /></div>
+                            <div className="space-y-1.5"><Skeleton className="h-3 w-14 rounded" /><Skeleton className="h-7 w-28 rounded" /></div>
+                            <div className="space-y-1.5"><Skeleton className="h-3 w-14 rounded" /><Skeleton className="h-7 w-24 rounded" /></div>
+                        </div>
+                    </div>
+                </section>
             ) : usage ? (
                 <section className="rounded-xl border border-(--storage-line) p-5 sm:p-6" aria-label="资产占用">
                     <div className="flex items-center justify-between gap-4">
@@ -92,8 +114,8 @@ export function ConfigLocalStorage({ signal }: { signal: AbortSignal }) {
                             <svg viewBox="0 0 120 120" className="size-full -rotate-90" role="img" aria-label={`资产 ${formatStorageBytes(assetBytes)}，占 ${formatStoragePercent(assetPercent)}；其他 ${formatStorageBytes(otherBytes)}，占 ${formatStoragePercent(otherPercent)}`}>
                                 <circle cx="60" cy="60" r="50" fill="none" stroke="var(--storage-track)" strokeWidth="16" />
                                 {contentBytes > 0 && <>
-                                    <circle cx="60" cy="60" r="50" pathLength="100" fill="none" stroke={assetColor} strokeWidth="16" strokeDasharray={`${assetPercent} ${100 - assetPercent}`} />
-                                    <circle cx="60" cy="60" r="50" pathLength="100" fill="none" stroke={otherColor} strokeWidth="16" strokeDasharray={`${otherPercent} ${100 - otherPercent}`} strokeDashoffset={-assetPercent} />
+                                    <motion.circle cx="60" cy="60" r="50" pathLength="100" fill="none" stroke={assetColor} strokeWidth="16" initial={{ strokeDasharray: "0 100" }} animate={{ strokeDasharray: `${assetPercent} ${100 - assetPercent}` }} transition={{ duration: 0.55, ease: MOTION_EASE }} />
+                                    <motion.circle cx="60" cy="60" r="50" pathLength="100" fill="none" stroke={otherColor} strokeWidth="16" initial={{ strokeDasharray: "0 100", strokeDashoffset: 0 }} animate={{ strokeDasharray: `${otherPercent} ${100 - otherPercent}`, strokeDashoffset: -assetPercent }} transition={{ duration: 0.55, delay: 0.08, ease: MOTION_EASE }} />
                                 </>}
                             </svg>
                         </div>

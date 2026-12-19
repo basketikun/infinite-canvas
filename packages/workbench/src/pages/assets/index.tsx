@@ -8,6 +8,8 @@ import { Button as AssetButton } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
 import { ListEmpty } from "@workbench/components/ui/list-empty";
+import { AnimatePresence, motion } from "motion/react";
+import { FadeContent, MOTION_EASE, MOTION_POPOVER_SPRING, Skeleton } from "@workbench/components/ui/react-bits";
 import { AssetEditor } from "./asset-editor";
 import { AssetDialog } from "./asset-dialog";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
@@ -412,16 +414,20 @@ export default function AssetsPage() {
                         </span>)}
                     </div> : null}
 
-                    {selecting ? <div className="asset-batch-bar">
-                        <span className="text-sm">已选 {selected.size} 项</span>
-                        <AssetButton type="button" variant="outline" size="sm" disabled={!selected.size} onClick={() => setMoving({ kind: "assets", assets: selectedAssets })}><MoveRight className="size-3.5" />移动到…</AssetButton>
-                        <AssetButton type="button" variant="outline" size="sm" className="asset-delete" disabled={!selected.size} onClick={() => setBatchDeletion(true)}><Trash2 className="size-3.5" />删除</AssetButton>
-                        <AssetButton type="button" variant="outline" size="sm" disabled={!filteredAssets.length} onClick={toggleSelectAll}>{allFilteredSelected ? "取消全选" : "全选"}</AssetButton>
-                        <AssetButton type="button" variant="outline" size="sm" disabled={!selected.size} onClick={() => void exportSelectedAssets()}><Download className="size-3.5" />导出资产</AssetButton>
-                        <button type="button" className="asset-breadcrumb ml-auto" onClick={stopSelecting}>取消</button>
-                    </div> : null}
+                    <AnimatePresence initial={false}>
+                        {selecting ? <motion.div initial={{ opacity: 0, height: 0, y: -4 }} animate={{ opacity: 1, height: "auto", y: 0 }} exit={{ opacity: 0, height: 0, y: -4 }} transition={{ duration: 0.18, ease: MOTION_EASE }} className="overflow-hidden">
+                            <div className="asset-batch-bar">
+                                <span className="text-sm">已选 {selected.size} 项</span>
+                                <AssetButton type="button" variant="outline" size="sm" disabled={!selected.size} onClick={() => setMoving({ kind: "assets", assets: selectedAssets })}><MoveRight className="size-3.5" />移动到…</AssetButton>
+                                <AssetButton type="button" variant="outline" size="sm" className="asset-delete" disabled={!selected.size} onClick={() => setBatchDeletion(true)}><Trash2 className="size-3.5" />删除</AssetButton>
+                                <AssetButton type="button" variant="outline" size="sm" disabled={!filteredAssets.length} onClick={toggleSelectAll}>{allFilteredSelected ? "取消全选" : "全选"}</AssetButton>
+                                <AssetButton type="button" variant="outline" size="sm" disabled={!selected.size} onClick={() => void exportSelectedAssets()}><Download className="size-3.5" />导出资产</AssetButton>
+                                <button type="button" className="asset-breadcrumb ml-auto" onClick={stopSelecting}>取消</button>
+                            </div>
+                        </motion.div> : null}
+                    </AnimatePresence>
 
-                    <div className="mt-6 flex flex-col gap-5">
+                    <FadeContent key={currentFolder} y={5} duration={0.18} className="mt-6 flex flex-col gap-5">
                         {visibleFolders.length ? <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                             {visibleFolders.map((folder) => <FolderCard key={folder.id} folder={folder} count={folderCounts.get(folder.id) ?? 0}
                                 age={folderAge(validAssets, folders, folder)}
@@ -445,7 +451,7 @@ export default function AssetsPage() {
                         </p> : null}
 
                         {hasMoreAssets ? <div ref={loadMoreRef} aria-hidden className="h-8" /> : null}
-                    </div>
+                    </FadeContent>
                 </div>
             </main>
 
@@ -522,7 +528,7 @@ function AssetCard({ asset, selecting, selected, onSelect, onOpen, menuItems, on
                 <button type="button" className="asset-card-more" aria-label={`${asset.title} 操作`}><MoreHorizontal aria-hidden className="size-4" /></button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-                <DropdownMenu.Content align="end" sideOffset={4} className="asset-folder-menu">
+                <DropdownMenu.Content align="end" sideOffset={4} className="asset-folder-menu origin-(--radix-dropdown-menu-content-transform-origin) duration-150 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95">
                     {menuItems.map((item, index) => "separator" in item
                         ? <DropdownMenu.Separator key={`separator-${index}`} className="asset-folder-menu-separator" />
                         : <DropdownMenu.Item key={item.label} className={`asset-folder-menu-item${item.danger ? " asset-folder-menu-danger" : ""}`} onSelect={() => item.run()}>{item.label}</DropdownMenu.Item>)}
@@ -590,9 +596,9 @@ function AssetDetailDialog({ asset, onClose, onCopy, onDownload }: { asset: Asse
             : `${asset.data.width} × ${asset.data.height} · ${formatBytes(asset.data.bytes)} · ${asset.data.mimeType}`;
     return <Dialog.Root open={Boolean(asset)} onOpenChange={(open) => { if (!open) onClose(); }}>
         <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45" />
+            <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0" />
             <Dialog.Content aria-describedby={undefined}
-                className="asset-detail workbench-dialog fixed top-1/2 left-1/2 z-[1000] w-[calc(100%-24px)] max-w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-(--workbench-elevated-panel) p-5 text-(--workbench-elevated-text) outline-none">
+                className="asset-detail workbench-dialog fixed top-1/2 left-1/2 z-[1000] w-[calc(100%-24px)] max-w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-(--workbench-elevated-panel) p-5 text-(--workbench-elevated-text) outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95">
                 <Dialog.Close aria-label="关闭" className="absolute right-3 top-3 grid size-8 place-items-center rounded text-current/50 hover:bg-muted hover:text-current"><X aria-hidden className="size-5" /></Dialog.Close>
                 {asset ? <div className="flex h-[min(520px,68vh)] flex-col gap-3">
                     <Dialog.Title className="shrink-0 pr-8 text-base font-semibold">{asset.title}</Dialog.Title>
@@ -600,7 +606,7 @@ function AssetDetailDialog({ asset, onClose, onCopy, onDownload }: { asset: Asse
                         {asset.kind === "image" ? (
                             originalUrl ? <img src={originalUrl} alt={asset.title} className="mx-auto block max-h-full max-w-full object-contain" />
                                 : originalError ? <div className="grid min-h-48 place-items-center text-sm text-stone-400">暂时无法读取原图</div>
-                                    : <div className="grid min-h-48 place-items-center text-sm text-stone-400">正在读取原图…</div>
+                                    : <Skeleton role="status" aria-label="正在读取原图" className="size-full rounded-none bg-white/10" />
                         ) : asset.kind === "video" ? (
                             <MediaPlayer key={asset.id} source={{ kind: "video", storageKey: asset.data.storageKey, url: asset.data.url }} className="max-h-full w-full" />
                         ) : asset.kind === "audio" ? (
@@ -659,9 +665,9 @@ function AssetContextMenuView({ menu, items, onClose }: { menu: AssetContextMenu
             window.removeEventListener("scroll", close, true);
         };
     }, [onClose]);
-    return <div ref={menuRef} role="menu" className="asset-context-menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(event) => event.stopPropagation()}>
+    return <motion.div ref={menuRef} role="menu" initial={{ opacity: 0, scale: 0.95, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={MOTION_POPOVER_SPRING} className="asset-context-menu origin-top-left" style={{ left: menu.x, top: menu.y }} onPointerDown={(event) => event.stopPropagation()}>
         {items.map((item, index) => "separator" in item
             ? <div key={`separator-${index}`} role="separator" className="asset-context-menu-separator" />
             : <button key={item.label} type="button" role="menuitem" className={item.danger ? "asset-context-menu-danger" : undefined} onClick={() => { onClose(); item.run(); }}>{item.label}</button>)}
-    </div>;
+    </motion.div>;
 }

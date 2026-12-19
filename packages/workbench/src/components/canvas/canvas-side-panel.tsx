@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { motion } from "motion/react";
+import { FadeContent } from "@workbench/components/ui/react-bits";
 import { canvasSideTabs } from "@infinite-canvas/plugin-sdk/builtin";
 import type { PluginCanvasSideTab } from "@infinite-canvas/plugin-sdk";
 import type { RegisteredContribution, ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
@@ -94,7 +95,9 @@ export function CanvasSidePanel({ view }: { view: CanvasViewController }) {
                 </button>)}
             </div>
             <div className="mt-2 min-h-0 flex-1 overflow-hidden">
-                {Content && current && contentView ? <PluginBoundary key={`${current.entry.id}:${current.entry.instanceId}`} pluginId={current.ctx.id} contributionId={`${current.entry.point}/${current.entry.id}`} callbackName="Content" resetKey={current.ctx}><Content ctx={current.ctx} view={contentView} /></PluginBoundary> : null}
+                {Content && current && contentView ? <FadeContent key={`${current.entry.id}:${current.entry.instanceId}`} y={5} duration={0.18} className="h-full min-h-0">
+                    <PluginBoundary pluginId={current.ctx.id} contributionId={`${current.entry.point}/${current.entry.id}`} callbackName="Content" resetKey={current.ctx}><Content ctx={current.ctx} view={contentView} /></PluginBoundary>
+                </FadeContent> : null}
             </div>
             <button type="button" className="absolute inset-y-0 right-0 z-40 w-4 translate-x-1/2 cursor-col-resize" onPointerDown={startResize} aria-label="调整左侧面板宽度" />
         </motion.aside>

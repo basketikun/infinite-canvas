@@ -7,11 +7,11 @@ export function CanvasDialog({ title, open, onClose, description, width, top, hi
     const opener = useRef<HTMLElement | null>(null);
     return <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose(); }}>
         <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45" />
+            <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0" />
             <Dialog.Content ref={content} role={description ? "alertdialog" : "dialog"} aria-modal="true" data-canvas-shortcuts-ignore
                 {...(!description && { "aria-describedby": undefined })}
                 style={{ width }}
-                className={`workbench-dialog fixed inset-x-0 z-[1000] mx-auto h-fit max-h-[calc(100dvh_-_16px)] max-w-[calc(100vw_-_16px)] overflow-auto rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) outline-none ${top ? "top-[min(100px,5dvh)] sm:top-[min(100px,10dvh)]" : "inset-y-0 my-auto"} ${width ? "" : description ? "w-[520px]" : "w-max"}`}
+                className={`workbench-dialog fixed inset-x-0 z-[1000] mx-auto h-fit max-h-[calc(100dvh_-_16px)] max-w-[calc(100vw_-_16px)] overflow-auto rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 ${top ? "top-[min(100px,5dvh)] sm:top-[min(100px,10dvh)]" : "inset-y-0 my-auto"} ${width ? "" : description ? "w-[520px]" : "w-max"}`}
                 onOpenAutoFocus={event => {
                     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                     const cancel = event.currentTarget instanceof HTMLElement && event.currentTarget.querySelector<HTMLElement>("[data-cancel]");

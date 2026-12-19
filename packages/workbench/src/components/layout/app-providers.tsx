@@ -1,5 +1,6 @@
 import { appearanceVariables } from "@workbench/lib/plugin-appearance";
 import { type ReactNode, useLayoutEffect } from "react";
+import { MotionConfig } from "motion/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@infinite-canvas/plugin-sdk/ui/tooltip";
 import dayjs from "dayjs";
@@ -39,11 +40,13 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }, [appearance, theme]);
 
     return (
-        <QueryClientProvider client={queryClient}>
-            <TooltipProvider>
-                <ClientRootInit>{children}</ClientRootInit>
-                <Toaster />
-            </TooltipProvider>
-        </QueryClientProvider>
+        <MotionConfig reducedMotion="user">
+            <QueryClientProvider client={queryClient}>
+                <TooltipProvider>
+                    <ClientRootInit>{children}</ClientRootInit>
+                    <Toaster />
+                </TooltipProvider>
+            </QueryClientProvider>
+        </MotionConfig>
     );
 }

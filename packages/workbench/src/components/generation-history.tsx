@@ -80,8 +80,8 @@ export function DeleteGenerationDialog({ open, count, busy, trigger, onClose, on
     return (
         <Dialog.Root open={open} onOpenChange={(open) => { if (!open) onClose(); }}>
             <Dialog.Portal>
-                <Dialog.Overlay className="generation-history-overlay fixed inset-0 z-[1100] overflow-y-auto bg-black/45">
-                    <Dialog.Content className="generation-workspace-controls workbench-dialog generation-history-confirm relative mx-auto w-[calc(100%_-_16px)] max-w-[520px] rounded-[8px] bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) outline-none"
+                <Dialog.Overlay className="generation-history-overlay fixed inset-0 z-[1100] overflow-y-auto bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0">
+                    <Dialog.Content className="generation-workspace-controls workbench-dialog generation-history-confirm relative mx-auto w-[calc(100%_-_16px)] max-w-[520px] rounded-[8px] bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95"
                         onCloseAutoFocus={(event) => {
                             event.preventDefault();
                             const opener = trigger.current;

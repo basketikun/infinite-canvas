@@ -4,33 +4,51 @@ import { X } from "lucide-react";
 import type { CanvasSession } from "@workbench/lib/canvas/canvas-session";
 import type { CanvasViewController } from "@workbench/lib/canvas/canvas-view";
 import { bindHostActions } from "@workbench/lib/canvas/host-actions";
-import { canvasThemes } from "@workbench/lib/canvas-theme";
-import { useThemeStore } from "@workbench/stores/use-theme-store";
+import { FadeContent } from "@workbench/components/ui/react-bits";
 import { CanvasTopBar } from "./canvas-top-bar";
 import { CanvasZoomControls } from "./canvas-zoom-controls";
 
-const shortcuts = [
-    { keys: ["Ctrl / Space", "拖动"], value: "临时切换选择 / 移动" },
-    { keys: ["滚轮"], value: "缩放画布" },
-    { keys: ["缩放滑杆"], value: "精确调整缩放" },
-    { keys: ["拖动"], value: "框选多个节点" },
-    { keys: ["Shift / Cmd", "点击"], value: "追加选择节点" },
-    { keys: ["Ctrl / Cmd", "A"], value: "全选节点" },
-    { keys: ["Ctrl / Cmd", "C / V"], value: "复制 / 粘贴节点，或粘贴剪切板文本/图片" },
-    { keys: ["Ctrl / Cmd", "G"], value: "将选中节点打组" },
-    { keys: ["Ctrl / Cmd", "Shift", "G"], value: "解散选中的组" },
-    { keys: ["Ctrl / Cmd", "Z"], value: "撤销" },
-    { keys: ["Ctrl / Cmd", "Shift", "Z"], value: "重做" },
-    { keys: ["Ctrl / Cmd", "Y"], value: "重做" },
-    { keys: ["Delete / Backspace"], value: "删除选中" },
-    { keys: ["Esc"], value: "取消选择并关闭浮层" },
-    { keys: ["拖入图片/视频/音频"], value: "上传到画布" },
+type ShortcutEntry = {
+    label: string;
+    combos: readonly (readonly string[])[];
+};
+
+const shortcutGroups: readonly { title: string; items: readonly ShortcutEntry[] }[] = [
+    {
+        title: "画布与视图",
+        items: [
+            { label: "临时切换选择 / 移动", combos: [["Space", "拖动"], ["Ctrl", "拖动"]] },
+            { label: "缩放画布", combos: [["滚轮"]] },
+            { label: "精确调整缩放", combos: [["缩放滑杆"]] },
+            { label: "拖动时关闭对齐吸附", combos: [["Alt", "拖动"]] },
+            { label: "上传图片 / 视频 / 音频", combos: [["拖入文件"]] },
+        ],
+    },
+    {
+        title: "选择与编辑",
+        items: [
+            { label: "框选多个节点", combos: [["拖动"]] },
+            { label: "追加选择节点", combos: [["Shift", "点击"], ["Cmd", "点击"]] },
+            { label: "全选节点", combos: [["Ctrl / Cmd", "A"]] },
+            { label: "删除选中", combos: [["Delete"], ["Backspace"]] },
+            { label: "取消选择并关闭浮层", combos: [["Esc"]] },
+        ],
+    },
+    {
+        title: "复制、分组与历史",
+        items: [
+            { label: "复制 / 粘贴节点或剪贴板内容", combos: [["Ctrl / Cmd", "C / V"]] },
+            { label: "将选中节点打组", combos: [["Ctrl / Cmd", "G"]] },
+            { label: "解散选中的组", combos: [["Ctrl / Cmd", "Shift", "G"]] },
+            { label: "撤销", combos: [["Ctrl / Cmd", "Z"]] },
+            { label: "重做", combos: [["Ctrl / Cmd", "Shift", "Z"], ["Ctrl / Cmd", "Y"]] },
+        ],
+    },
 ];
 
 export function CanvasChrome({ session, view }: { session: CanvasSession; view: CanvasViewController }) {
     const [open, setOpen] = useState(false);
     const opener = useRef<HTMLElement | null>(null);
-    const theme = canvasThemes[useThemeStore((state) => state.theme)];
     useLayoutEffect(() => bindHostActions(session, { canvasOpenShortcuts: () => setOpen(true) }), [session]);
 
     return <>
@@ -38,26 +56,56 @@ export function CanvasChrome({ session, view }: { session: CanvasSession; view: 
         <CanvasZoomControls session={session} view={view} shortcutsOpen={open} />
         <Dialog.Root open={open} onOpenChange={setOpen}>
             <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45" />
+                <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0" />
                 <Dialog.Content aria-describedby={undefined}
                     onOpenAutoFocus={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
                     onCloseAutoFocus={(event) => {
                         event.preventDefault();
                         if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
                     }}
-                    className="workbench-dialog fixed left-1/2 top-1/2 z-[1000] flex max-h-[calc(100dvh_-_16px)] w-[calc(100%_-_16px)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) outline-none">
-                    <Dialog.Title className="mb-2 shrink-0 text-base font-semibold">快捷键</Dialog.Title>
-                    <Dialog.Close aria-label="关闭" className="absolute right-3 top-3 grid size-8 cursor-pointer place-items-center rounded text-current/50 transition hover:bg-muted hover:text-current"><X aria-hidden className="size-5" /></Dialog.Close>
-                    <div className="thin-scrollbar min-h-0 space-y-2 overflow-y-auto border-t pt-4 text-sm" style={{ borderColor: theme.node.stroke }}>
-                        {shortcuts.map(({ keys, value }) => <div key={keys.join("+")} className="grid grid-cols-[minmax(0,1fr)_120px] items-center gap-6 rounded-lg px-1 py-1.5">
-                            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                {keys.map((key, index) => <span key={key} className="flex items-center gap-1.5">
-                                    {index ? <span className="text-xs opacity-35">+</span> : null}
-                                    <kbd className="min-w-9 rounded-md border px-2.5 py-1.5 text-center text-xs font-medium leading-none shadow-[inset_0_-1px_0_rgba(0,0,0,.08),0_1px_2px_rgba(0,0,0,.06)]" style={{ borderColor: theme.node.stroke, background: theme.toolbar.panel, color: theme.node.text }}>{key}</kbd>
-                                </span>)}
-                            </span>
-                            <span className="text-right text-sm opacity-55">{value}</span>
-                        </div>)}
+                    className="workbench-dialog fixed left-1/2 top-1/2 z-[1000] flex max-h-[calc(100dvh_-_32px)] w-[calc(100%_-_24px)] max-w-[780px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-(--workbench-elevated-panel) text-(--workbench-elevated-text) outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95">
+                    <header className="flex shrink-0 items-center justify-between border-b border-border px-6 py-4">
+                        <Dialog.Title className="text-base font-semibold">快捷键</Dialog.Title>
+                        <Dialog.Close aria-label="关闭" className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                            <X aria-hidden className="size-4" />
+                        </Dialog.Close>
+                    </header>
+                    <div className="thin-scrollbar min-h-0 overflow-y-auto px-6 py-5">
+                        <div className="grid gap-x-8 gap-y-6 md:grid-cols-2">
+                            {shortcutGroups.map((group, groupIndex) => (
+                                <FadeContent
+                                    key={group.title}
+                                    y={6}
+                                    duration={0.2}
+                                    delay={groupIndex * 0.04}
+                                    className={groupIndex === 2 ? "md:col-span-2" : undefined}
+                                >
+                                    <h3 className="mb-2 px-2 text-xs font-medium text-muted-foreground">{group.title}</h3>
+                                    <div className={groupIndex === 2 ? "grid gap-x-8 md:grid-cols-2" : undefined}>
+                                        {group.items.map((item) => (
+                                            <div key={item.label} className="flex items-center justify-between gap-4 rounded-lg px-2 py-2 transition-colors duration-150 hover:bg-foreground/[0.04]">
+                                                <span className="min-w-0 text-sm text-foreground/85">{item.label}</span>
+                                                <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                                                    {item.combos.map((combo, comboIndex) => (
+                                                        <span key={combo.join("+")} className="inline-flex items-center gap-1">
+                                                            {comboIndex > 0 ? <span className="px-0.5 text-[11px] text-muted-foreground/60">/</span> : null}
+                                                            {combo.map((key, keyIndex) => (
+                                                                <span key={key} className="inline-flex items-center gap-1">
+                                                                    {keyIndex > 0 ? <span className="text-[11px] text-muted-foreground/55">+</span> : null}
+                                                                    <kbd className="inline-flex min-w-6 items-center justify-center rounded-[6px] border border-foreground/12 bg-foreground/[0.045] px-1.5 py-1 font-mono text-[11px] font-medium leading-none text-foreground/90">
+                                                                        {key}
+                                                                    </kbd>
+                                                                </span>
+                                                            ))}
+                                                        </span>
+                                                    ))}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </FadeContent>
+                            ))}
+                        </div>
                     </div>
                 </Dialog.Content>
             </Dialog.Portal>

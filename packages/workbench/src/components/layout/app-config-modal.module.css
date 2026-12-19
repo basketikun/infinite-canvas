@@ -3,6 +3,7 @@
 }
 :global(:root[data-workbench-palette]) .settings { --settings-hover: var(--muted); }
 .settingsTab {
+    position: relative;
     display: flex;
     min-width: 0;
     flex-shrink: 0;
@@ -12,8 +13,9 @@
     border-radius: 8px;
     text-align: left;
     cursor: pointer;
+    transition: background-color 150ms, color 150ms;
 }
-.settingsTab:hover, .settingsTab[data-state="active"] { background: var(--settings-hover); }
+.settingsTab[data-state="active"] { font-weight: 500; }
 .settingsTab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .settingsWarning {
     background: light-dark(#fffbe6, #2b2111);
@@ -21,6 +23,7 @@
 }
 
 .channelOption {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -31,7 +34,7 @@
     padding: 2px 8px;
     border-radius: 8px;
     text-align: left;
-    transition: background-color 150ms;
+    transition: color 150ms;
 }
 
 .channelOption > .channelName {
@@ -75,7 +78,6 @@
     background: light-dark(#fff2f0, #2c1618);
 }
 
-.channelOption:hover,
 .channelOption[data-active="true"] {
-    background: var(--settings-hover);
+    font-weight: 500;
 }

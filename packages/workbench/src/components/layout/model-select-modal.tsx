@@ -45,8 +45,8 @@ export function ModelSelectModal({ group, models, trigger, signal, onConfirm, on
     return (
         <Dialog.Root open onOpenChange={(next) => { if (!next) dismiss(); }}>
             <Dialog.Portal container={container}>
-                <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-[1100] flex flex-col overflow-y-auto bg-black/45 p-2 md:px-4">
-                    <Dialog.Content aria-describedby={undefined} className={`${styles.channels} model-selection settings-network generation-workspace-controls workbench-dialog relative m-auto w-full max-w-[760px] shrink-0 rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 outline-none`}
+                <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-[1100] flex flex-col overflow-y-auto bg-black/45 p-2 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 md:px-4">
+                    <Dialog.Content aria-describedby={undefined} className={`${styles.channels} model-selection settings-network generation-workspace-controls workbench-dialog relative m-auto w-full max-w-[760px] shrink-0 rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95`}
                         onEscapeKeyDown={(event) => event.stopPropagation()} onCloseAutoFocus={(event) => {
                             event.preventDefault();
                             if (!dismissed.current || signal.aborted || !trigger.isConnected) return;

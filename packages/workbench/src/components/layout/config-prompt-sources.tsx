@@ -169,8 +169,8 @@ export function ConfigPromptSources({ signal }: { signal: AbortSignal }) {
 
             {deleting && <AlertDialog.Root open onOpenChange={(open) => { if (!open) setDeleting(null); }}>
                 <AlertDialog.Portal container={deleting.trigger.closest<HTMLElement>('[role="dialog"]')}>
-                    <AlertDialog.Overlay className="fixed inset-0 z-[1100] bg-black/45" />
-                    <AlertDialog.Content className="workbench-dialog prompt-source-confirm generation-workspace-controls fixed top-[100px] left-1/2 z-[1100] w-[calc(100%_-_16px)] max-w-[416px] -translate-x-1/2 rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) shadow-lg outline-none"
+                    <AlertDialog.Overlay className="fixed inset-0 z-[1100] bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0" />
+                    <AlertDialog.Content className="workbench-dialog prompt-source-confirm generation-workspace-controls fixed top-[100px] left-1/2 z-[1100] w-[calc(100%_-_16px)] max-w-[416px] -translate-x-1/2 rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) shadow-lg outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95"
                         onEscapeKeyDown={(event) => event.stopPropagation()} onCloseAutoFocus={(event) => {
                             event.preventDefault();
                             if (!signal.aborted) (deleting.trigger.isConnected ? deleting.trigger : addButton.current)?.focus({ preventScroll: true });

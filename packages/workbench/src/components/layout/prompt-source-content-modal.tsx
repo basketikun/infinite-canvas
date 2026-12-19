@@ -91,8 +91,8 @@ export function PromptSourceContentModal({ source, open, signal, trigger, onClos
                 else onClose();
             }}>
                 <Dialog.Portal container={trigger.closest<HTMLElement>('[role="dialog"]')}>
-                    <Dialog.Overlay className="prompt-content-overlay fixed inset-0 z-[1100] overflow-y-auto bg-black/45 px-2">
-                        <Dialog.Content className="prompt-content workbench-dialog settings-network generation-workspace-controls relative mx-auto mb-6 w-full max-w-[980px] rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 shadow-lg outline-none"
+                    <Dialog.Overlay className="prompt-content-overlay fixed inset-0 z-[1100] overflow-y-auto bg-black/45 px-2 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0">
+                        <Dialog.Content className="prompt-content workbench-dialog settings-network generation-workspace-controls relative mx-auto mb-6 w-full max-w-[980px] rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 shadow-lg outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95"
                             onEscapeKeyDown={(event) => event.stopPropagation()} onCloseAutoFocus={(event) => {
                                 event.preventDefault();
                                 if (!signal.aborted && trigger.isConnected && (document.activeElement === document.body || event.currentTarget instanceof HTMLElement && event.currentTarget.contains(document.activeElement))) trigger.focus({ preventScroll: true });

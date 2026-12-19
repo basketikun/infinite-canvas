@@ -20,6 +20,7 @@ import { PluginDetails } from "@workbench/components/plugins/plugin-details";
 import { PluginMarket } from "@workbench/components/layout/plugin-market";
 import { PluginIcon } from "@workbench/components/plugins/plugin-icon";
 import { PluginBoundary, PluginSettingsView } from "@workbench/components/plugins/plugin-contributions";
+import { SpotlightCard } from "@workbench/components/ui/react-bits";
 
 export function ConfigPlugins({ signal }: { signal: AbortSignal }) {
     usePluginStore((state) => state.revision);
@@ -139,7 +140,7 @@ export function ConfigPlugins({ signal }: { signal: AbortSignal }) {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4">
             {plugins.length ? plugins.map((record) => {
                 const { infiniteCanvas: manifest } = record.package;
-                return <article key={manifest.id} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-current/10 transition-colors hover:bg-current/[0.03]">
+                return <SpotlightCard key={manifest.id} className="flex min-w-0 flex-col rounded-xl border border-current/10 transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-current/[0.03]">
                     <button type="button" aria-label={`查看${manifest.name}详情`} className="group flex flex-1 cursor-pointer flex-col gap-3 px-5 pb-3 pt-5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2" onClick={() => { setSelectedId(manifest.id); setActiveTab("details"); setError(null); }}>
                         <div className="flex w-full items-center gap-3">
                             <span className="grid size-11 shrink-0 place-items-center rounded-lg border border-current/10 bg-current/5 [&_img]:size-6 [&_svg]:size-6"><PluginIcon record={record} /></span>
@@ -155,7 +156,7 @@ export function ConfigPlugins({ signal }: { signal: AbortSignal }) {
                         {statusMessage(manifest.id)}
                         {controls(record)}
                     </div>
-                </article>;
+                </SpotlightCard>;
             }) : <div className="col-span-full flex flex-col items-center gap-2 rounded-xl border border-dashed border-current/15 px-6 py-14 text-center">
                 <Puzzle className="size-8 opacity-30" />
                 <p className="m-0 text-sm font-medium">还没有安装插件</p>

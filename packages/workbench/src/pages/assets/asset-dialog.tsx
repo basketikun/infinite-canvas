@@ -22,8 +22,8 @@ export function AssetDialog({ open, title, width, trigger, descriptionId, onDism
     const opener = useRef<HTMLElement | null>(null);
     return <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onDismiss(); }}>
         <Dialog.Portal>
-            <Dialog.Overlay className="asset-dialog-overlay fixed inset-0 z-[1000] overflow-y-auto bg-black/45">
-                <Dialog.Content aria-describedby={descriptionId} className="asset-dialog-body workbench-dialog relative mx-auto rounded-[8px] bg-(--workbench-elevated-panel) px-6 py-5 outline-none" style={{ maxWidth: width }}
+            <Dialog.Overlay className="asset-dialog-overlay fixed inset-0 z-[1000] overflow-y-auto bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0">
+                <Dialog.Content aria-describedby={descriptionId} className="asset-dialog-body workbench-dialog relative mx-auto rounded-[8px] bg-(--workbench-elevated-panel) px-6 py-5 outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95" style={{ maxWidth: width }}
                     onEscapeKeyDown={onEscapeKeyDown}
                     onOpenAutoFocus={(event) => {
                         event.preventDefault();

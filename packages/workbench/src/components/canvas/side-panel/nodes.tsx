@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
+import { FadeContent } from "@workbench/components/ui/react-bits";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { SidePanelSearch } from "./search";
@@ -143,6 +144,7 @@ export function CanvasNodesTab({ ctx, view }: ComponentProps<PluginCanvasSideTab
         </div>
         <div className="px-3 pb-2.5"><SidePanelSearch placeholder="搜索节点" value={keyword} onChange={setKeyword} /></div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            <FadeContent key={nodeViewMode} y={5} duration={0.18}>
             {nodeViewMode === "grid" ? filtered.length ? <div className="grid gap-2 px-1 [grid-template-columns:repeat(auto-fill,minmax(88px,1fr))]">
                 {filtered.map((node) => {
                     const Icon = NODE_TYPE_ICON[node.type] || FileText;
@@ -188,6 +190,7 @@ export function CanvasNodesTab({ ctx, view }: ComponentProps<PluginCanvasSideTab
                     </div>;
                 })}
             </div> : <div className="pt-16 text-center text-sm opacity-40">画布暂无节点</div>}
+            </FadeContent>
         </div>
         {selectMode ? <div className="flex items-center gap-2 border-t px-3 py-2.5" style={{ borderColor: theme.toolbar.border }}>
             <button type="button" onClick={() => setChecked(allChecked ? new Set() : new Set(filtered.map((node) => node.id)))} className="rounded-md px-2 py-1 text-xs font-medium opacity-70 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">{allChecked ? "取消全选" : "全选"}</button>

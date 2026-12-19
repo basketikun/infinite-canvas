@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { pluginDisplayVersion, type InstalledPlugin } from "@infinite-canvas/shared/plugins";
 import { readPluginAsset } from "@workbench/lib/plugins/manager";
+import { Skeleton } from "@workbench/components/ui/react-bits";
 
 import "./plugin-readme.css";
 
@@ -32,7 +33,17 @@ export function PluginDetails({ record }: { record: InstalledPlugin }) {
         </dl>
         {failed ? <div role="alert" className="flex items-center gap-3 text-sm"><span>插件说明暂时无法加载，请重试。</span><Button variant="outline" size="sm" onClick={() => setRetry((value) => value + 1)}>重试</Button></div>
             : !pkg.infiniteCanvas.readme ? null
-            : content === undefined ? <p role="status" className="py-8 text-sm text-muted-foreground">正在加载使用说明…</p>
-            : <Suspense fallback={<p role="status" className="py-8 text-sm text-muted-foreground">正在加载使用说明…</p>}><Streamdown mode="static" skipHtml className="plugin-readme" controls={false} lineNumbers={false}>{content}</Streamdown></Suspense>}
+            : content === undefined ? <ReadmeSkeleton />
+            : <Suspense fallback={<ReadmeSkeleton />}><Streamdown mode="static" skipHtml className="plugin-readme" controls={false} lineNumbers={false}>{content}</Streamdown></Suspense>}
+    </div>;
+}
+
+function ReadmeSkeleton() {
+    return <div role="status" aria-label="正在加载使用说明" className="space-y-3 py-4">
+        <Skeleton className="h-5 w-1/3 rounded" />
+        <Skeleton className="h-4 w-full rounded" />
+        <Skeleton className="h-4 w-11/12 rounded" />
+        <Skeleton className="h-4 w-4/5 rounded" />
+        <Skeleton className="mt-4 h-24 w-full rounded-xl" />
     </div>;
 }

@@ -56,8 +56,8 @@ export function StorageNotice({ children }: { children: (open: boolean) => React
         {children(open || ownsFocus)}
         <Dialog.Root open={open} onOpenChange={(next) => { if (!next) setDismissedNotice(noticeKey); }}>
             <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-[1300] bg-black/45" />
-                <Dialog.Content className="workbench-dialog storage-notice fixed left-1/2 top-1/2 z-[1300] max-h-[calc(100dvh_-_16px)] w-[calc(100%_-_16px)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[8px] bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) outline-none"
+                <Dialog.Overlay className="fixed inset-0 z-[1300] bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0" />
+                <Dialog.Content className="workbench-dialog storage-notice fixed left-1/2 top-1/2 z-[1300] max-h-[calc(100dvh_-_16px)] w-[calc(100%_-_16px)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[8px] bg-(--workbench-elevated-panel) px-6 py-5 text-(--workbench-elevated-text) outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95"
                     data-custom-colors={customColors || undefined}
                     onEscapeKeyDown={(event) => event.stopPropagation()}
                     onPointerDownOutside={(event) => event.preventDefault()}

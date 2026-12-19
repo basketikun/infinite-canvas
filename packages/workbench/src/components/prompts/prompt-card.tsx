@@ -2,6 +2,7 @@ import { Copy, FileText, FolderPlus } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
+import { Skeleton } from "@workbench/components/ui/react-bits";
 
 import type { Prompt } from "@workbench/services/api/prompts";
 
@@ -17,7 +18,8 @@ export function PromptCard({ item, onOpen, onCopy, onSave, compact = false }: Pr
     const [imageState, setImageState] = useState<"loading" | "loaded" | "failed">("loading");
     if (!compact) return imageState === "failed" ? null : (
         <article className="prompt-card group relative overflow-hidden rounded-lg">
-            <button type="button" aria-label={item.title} className={cn("block w-full cursor-pointer text-left", item.coverUrl && imageState === "loading" && "aspect-[3/4] animate-pulse bg-stone-200 dark:bg-stone-800")} onClick={onOpen}>
+            <button type="button" aria-label={item.title} className={cn("relative block w-full cursor-pointer text-left", item.coverUrl && imageState === "loading" && "aspect-[3/4]")} onClick={onOpen}>
+                {item.coverUrl && imageState === "loading" ? <Skeleton className="absolute inset-0 rounded-none" /> : null}
                 {item.coverUrl ? <img src={item.coverUrl} alt={item.title} className={cn("block h-auto w-full transition-opacity duration-300", imageState === "loading" && "opacity-0")} loading="lazy" onLoad={() => setImageState("loaded")} onError={() => setImageState("failed")} />
                     : <span className="grid aspect-[4/3] w-full place-items-center bg-stone-100 p-4 text-stone-400 dark:bg-stone-900 dark:text-stone-600"><FileText className="size-8" /></span>}
             </button>

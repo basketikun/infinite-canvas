@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { ArrowUp, LoaderCircle, Maximize2, Square } from "lucide-react";
+import { MOTION_POPOVER_SPRING } from "@workbench/components/ui/react-bits";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@infinite-canvas/plugin-sdk/ui/tooltip";
 import { toast } from "sonner";
@@ -100,9 +102,13 @@ export function CanvasNodePromptPanel({ ctx, session, mode, onImageSettingsOpenC
     const promptPlaceholder = ({ "image": "描述要生成的图片内容", "video": "描述要生成的视频内容", "audio": "描述要生成的音频内容", "text": "请输入你想要生成的文本内容", "editImage": "请输入你想要把这张图修改成什么", "editText": "请输入你想要将本段文本修改成什么" } as Record<string, string>)[mode === "image" && hasImageContent ? "editImage" : mode === "text" && hasTextContent ? "editText" : mode];
 
     return (
-        <div
+        <motion.div
+            key={node.id}
+            initial={{ opacity: 0, y: 10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={MOTION_POPOVER_SPRING}
             data-canvas-no-zoom
-            className="rounded-2xl border p-3 shadow-2xl backdrop-blur"
+            className="origin-top rounded-2xl border p-3 shadow-2xl backdrop-blur"
             style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
@@ -188,7 +194,7 @@ export function CanvasNodePromptPanel({ ctx, session, mode, onImageSettingsOpenC
                     />
                 </div>
             </CanvasDialog>
-        </div>
+        </motion.div>
     );
 }
 

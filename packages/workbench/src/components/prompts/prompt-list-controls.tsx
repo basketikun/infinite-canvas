@@ -1,8 +1,10 @@
 import { Search } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
+import { LayoutGroup, motion } from "motion/react";
+import { useId, type Dispatch, type SetStateAction } from "react";
 import { Toggle } from "radix-ui";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
+import { MOTION_TAB_SPRING } from "@workbench/components/ui/react-bits";
 import { ALL_PROMPTS_OPTION } from "@workbench/services/api/prompts";
 
 type PromptFiltersProps = {
@@ -16,16 +18,21 @@ type PromptFiltersProps = {
 };
 
 export function FilterGroup({ label, options, selected, onChange }: { label: string; options: string[]; selected: string[]; onChange: (value: string) => void }) {
+    const id = useId();
+    const single = selected.length === 1;
     return <div role="group" aria-label={label}>
         <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-stone-400 dark:text-stone-500">{label}</div>
-        <div className="flex flex-wrap gap-1.5">
-            {options.map((option) => {
-                const pressed = selected.includes(option);
-                return <Toggle.Root key={option} pressed={pressed} onPressedChange={() => onChange(option)} className={cn("prompt-filter-tag", pressed && "is-active")}>
-                    {option === ALL_PROMPTS_OPTION ? "全部" : option}
-                </Toggle.Root>;
-            })}
-        </div>
+        <LayoutGroup id={`prompt-filter-${id}`}>
+            <div className="flex flex-wrap gap-1.5">
+                {options.map((option) => {
+                    const pressed = selected.includes(option);
+                    return <Toggle.Root key={option} pressed={pressed} onPressedChange={() => onChange(option)} className={cn("prompt-filter-tag relative transition-all duration-150 active:scale-95 motion-reduce:active:scale-100", pressed && (single ? "text-background! bg-transparent! border-transparent!" : "is-active"))}>
+                        {pressed && single ? <motion.span layoutId={`prompt-filter-active-${id}`} transition={MOTION_TAB_SPRING} aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full bg-foreground" /> : null}
+                        <span className="relative z-10">{option === ALL_PROMPTS_OPTION ? "全部" : option}</span>
+                    </Toggle.Root>;
+                })}
+            </div>
+        </LayoutGroup>
     </div>;
 }
 

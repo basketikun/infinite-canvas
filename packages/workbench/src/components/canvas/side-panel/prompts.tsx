@@ -1,10 +1,12 @@
 import { useMemo, useState, type ComponentProps } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { ListEmpty } from "@workbench/components/ui/list-empty";
+import { MOTION_EASE, Skeleton } from "@workbench/components/ui/react-bits";
 import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { SidePanelSearch } from "./search";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ChevronRight, Eye, FileText, LoaderCircle, Plus } from "lucide-react";
+import { BookOpen, ChevronRight, Eye, FileText, Plus } from "lucide-react";
 import type { PluginCanvasSideTab } from "@infinite-canvas/plugin-sdk";
 import { canvasInsertAsset } from "@infinite-canvas/plugin-sdk/builtin";
 import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
@@ -58,11 +60,27 @@ function PromptSourceGroup({ sourceId, sourceName, keyword, open, onToggle, onIn
         <button type="button" onClick={onToggle} className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs font-semibold opacity-75 transition hover:opacity-100">
             <ChevronRight className={cn("size-3.5 transition-transform", showResults && "rotate-90")} /><BookOpen className="size-3.5" /><span className="min-w-0 flex-1 truncate">{sourceName}</span>{showResults && query.isSuccess ? <span className="opacity-50">{filtered.length}</span> : null}
         </button>
-        {showResults ? <div className="px-1 pb-2 pt-1">
-            {query.isLoading ? <div className="flex justify-center py-6"><LoaderCircle role="status" aria-label="正在加载提示词" className="size-4 animate-spin" /></div> : query.isError ? <button type="button" onClick={() => void query.refetch()} className="block w-full py-4 text-center text-xs text-red-500 opacity-80 transition hover:opacity-100">加载失败，点击重试</button> : filtered.length ? <div className="space-y-1.5">
-                {filtered.map((item) => <PromptRow key={item.id} item={item} onInsert={() => void onInsert(item)} onView={() => onView(item)} />)}
-            </div> : <div className="py-4 text-center text-xs opacity-40">{keyword ? "无匹配提示词" : "该来源暂无提示词"}</div>}
-        </div> : null}
+        <AnimatePresence initial={false}>
+            {showResults ? <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2, ease: MOTION_EASE }}
+                className="overflow-hidden px-1 pb-2 pt-1"
+            >
+                {query.isLoading ? <div role="status" aria-label="正在加载提示词" className="space-y-2 py-1">
+                    {Array.from({ length: 4 }, (_, index) => <div key={index} className="flex items-center gap-2.5 px-2 py-1">
+                        <Skeleton className="size-10 shrink-0 rounded-md" />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                            <Skeleton className="h-3.5 w-3/4 rounded" />
+                            <Skeleton className="h-3 w-1/2 rounded" />
+                        </div>
+                    </div>)}
+                </div> : query.isError ? <button type="button" onClick={() => void query.refetch()} className="block w-full py-4 text-center text-xs text-red-500 opacity-80 transition hover:opacity-100">加载失败，点击重试</button> : filtered.length ? <div className="space-y-1.5">
+                    {filtered.map((item) => <PromptRow key={item.id} item={item} onInsert={() => void onInsert(item)} onView={() => onView(item)} />)}
+                </div> : <div className="py-4 text-center text-xs opacity-40">{keyword ? "无匹配提示词" : "该来源暂无提示词"}</div>}
+            </motion.div> : null}
+        </AnimatePresence>
     </div>;
 }
 

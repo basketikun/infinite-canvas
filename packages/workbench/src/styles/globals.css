@@ -270,6 +270,35 @@
     html {
         @apply font-sans;
     }
+    /* 全局极细无箭头滚动条：Chromium/Safari/Electron 走 ::-webkit-scrollbar，避免标准 scrollbar-width 覆盖伪元素。 */
+    *::-webkit-scrollbar {
+        width: 4px;
+        height: 4px;
+    }
+    *::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    *::-webkit-scrollbar-thumb {
+        background: rgba(120, 113, 108, 0.28);
+        border-radius: 999px;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+        background: rgba(120, 113, 108, 0.52);
+    }
+    *::-webkit-scrollbar-button {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    *::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+    @supports not selector(::-webkit-scrollbar) {
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(120, 113, 108, 0.35) transparent;
+        }
+    }
 }
 
 @layer utilities {
@@ -347,33 +376,33 @@
         font-weight: 700;
     }
 
-    .thin-scrollbar {
-        scrollbar-color: rgba(120, 113, 108, 0.45) transparent;
-        scrollbar-width: thin;
+    .thin-scrollbar::-webkit-scrollbar {
+        height: 3px;
+        width: 3px;
     }
 
-    .thin-scrollbar::-webkit-scrollbar {
-        height: 4px;
-        width: 4px;
+    .thin-scrollbar::-webkit-scrollbar-track {
+        background: transparent;
     }
 
     .thin-scrollbar::-webkit-scrollbar-thumb {
-        background: rgba(120, 113, 108, 0.45);
+        background: rgba(120, 113, 108, 0.32);
         border-radius: 999px;
     }
 
-    .hover-scrollbar {
-        scrollbar-color: transparent transparent;
-        scrollbar-width: thin;
+    .thin-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: rgba(120, 113, 108, 0.56);
     }
 
-    .hover-scrollbar:hover {
-        scrollbar-color: rgba(120, 113, 108, 0.5) transparent;
+    .thin-scrollbar::-webkit-scrollbar-button {
+        display: none;
+        height: 0;
+        width: 0;
     }
 
     .hover-scrollbar::-webkit-scrollbar {
-        height: 6px;
-        width: 6px;
+        height: 4px;
+        width: 4px;
     }
 
     .hover-scrollbar::-webkit-scrollbar-thumb {
@@ -382,12 +411,27 @@
     }
 
     .hover-scrollbar:hover::-webkit-scrollbar-track {
-        background: rgba(120, 113, 108, 0.12);
-        border-radius: 999px;
+        background: transparent;
     }
 
     .hover-scrollbar:hover::-webkit-scrollbar-thumb {
-        background: rgba(120, 113, 108, 0.5);
+        background: rgba(120, 113, 108, 0.45);
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        .thin-scrollbar {
+            scrollbar-color: rgba(120, 113, 108, 0.35) transparent;
+            scrollbar-width: thin;
+        }
+
+        .hover-scrollbar {
+            scrollbar-color: transparent transparent;
+            scrollbar-width: thin;
+        }
+
+        .hover-scrollbar:hover {
+            scrollbar-color: rgba(120, 113, 108, 0.45) transparent;
+        }
     }
 
     .hover-scrollbar-hint {

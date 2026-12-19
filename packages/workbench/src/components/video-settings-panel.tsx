@@ -3,6 +3,7 @@ import { Slider } from "radix-ui";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@infinite-canvas/plugin-sdk/ui/tooltip";
 
 import { type CanvasTheme } from "@workbench/lib/canvas-theme";
+import { FadeContent, OptionHighlightGroup, OptionHighlightItem } from "@workbench/components/ui/react-bits";
 import { normalizeGenerationOptions, visibleOptions } from "@workbench/lib/generation-options";
 import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseAspectRatio, parseVideoResolution, readVideoDimensions, VIDEO_SECONDS_MAX, VIDEO_SECONDS_MIN, videoRatioOptions } from "@workbench/lib/media-size";
 import { ArrowLeftRight } from "lucide-react";
@@ -51,17 +52,17 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
     };
 
     return (
-        <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
+        <FadeContent y={4} duration={0.18} className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
             {showTitle ? <div className="text-lg font-semibold">视频设置</div> : null}
             <SettingGroup title="清晰度" color={theme.node.muted}>
-                <div className="grid grid-cols-4 gap-2.5">
+                <OptionHighlightGroup className="grid grid-cols-4 gap-1">
                     {resolutionList.map((item) => (
-                        <OptionPill key={item.value} selected={resolution === item.value} theme={theme} onClick={() => selectResolution(item.value)}>
+                        <OptionPill key={item.value} value={item.value} selected={resolution === item.value} onClick={() => selectResolution(item.value)}>
                             {item.label}
                         </OptionPill>
                     ))}
                     <ResolutionInput value={resolution} theme={theme} onChange={selectResolution} />
-                </div>
+                </OptionHighlightGroup>
             </SettingGroup>
             <SettingGroup title="尺寸" color={theme.node.muted}>
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5">
@@ -71,21 +72,22 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 </div>
             </SettingGroup>
             <SettingGroup title="比例" color={theme.node.muted}>
-                <div className="grid grid-cols-4 gap-2.5">
+                <OptionHighlightGroup className="grid grid-cols-4 gap-1">
                     {ratioList.map((item) => (
-                        <button
+                        <OptionHighlightItem
                             key={item.value}
-                            type="button"
-                            className="flex h-[72px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border bg-transparent text-sm transition hover:opacity-80"
-                            style={{ borderColor: selectedRatio === item.value ? theme.node.text : theme.node.stroke, color: theme.node.text }}
-                            onMouseDown={(event) => event.stopPropagation()}
+                            value={item.value}
+                            selected={selectedRatio === item.value}
+                            className="h-[64px]"
                             onClick={() => applySize(resolution, item.value)}
                         >
-                            <SizePreview width={item.width} height={item.height} color={theme.node.text} />
-                            <span>{item.value === "auto" ? "自动" : item.value}</span>
-                        </button>
+                            <span className="flex flex-col items-center justify-center gap-1.5">
+                                <SizePreview width={item.width} height={item.height} />
+                                <span className="text-xs">{item.value === "auto" ? "自动" : item.value}</span>
+                            </span>
+                        </OptionHighlightItem>
                     ))}
-                </div>
+                </OptionHighlightGroup>
             </SettingGroup>
             <SettingGroup title="秒数" color={theme.node.muted}>
                 <div className="flex items-center gap-3" onMouseDown={(event) => event.stopPropagation()}>
@@ -95,15 +97,15 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 </div>
             </SettingGroup>
             <SettingGroup title="模式" color={theme.node.muted}>
-                <div className="grid grid-cols-2 gap-2.5">
+                <OptionHighlightGroup className="grid grid-cols-2 gap-1">
                     {videoModeOptions.map((item) => (
-                        <OptionPill key={item.value} selected={videoMode === item.value} theme={theme} onClick={() => onConfigChange("videoMode", item.value)}>
+                        <OptionPill key={item.value} value={item.value} selected={videoMode === item.value} onClick={() => onConfigChange("videoMode", item.value)}>
                             {item.label}
                         </OptionPill>
                     ))}
-                </div>
+                </OptionHighlightGroup>
             </SettingGroup>
-        </div>
+        </FadeContent>
     );
 }
 
@@ -145,11 +147,11 @@ function updateDimension(key: "width" | "height", value: number | null, dimensio
     onConfigChange("videoSize", `${key === "width" ? next : dimensions.width}x${key === "height" ? next : dimensions.height}`);
 }
 
-function OptionPill({ selected, disabled = false, theme, onClick, children }: { selected: boolean; disabled?: boolean; theme: CanvasTheme; onClick: () => void; children: ReactNode }) {
+function OptionPill({ value, selected, disabled = false, onClick, children }: { value: string; selected: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
     return (
-        <button type="button" disabled={disabled} className="h-9 cursor-pointer rounded-full border px-2 text-sm transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-35" style={{ background: "transparent", borderColor: selected ? theme.node.text : theme.node.stroke, color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()} onClick={onClick}>
+        <OptionHighlightItem value={value} selected={selected} disabled={disabled} className="h-9 px-2" onClick={onClick}>
             {children}
-        </button>
+        </OptionHighlightItem>
     );
 }
 
@@ -166,9 +168,9 @@ function SettingGroup({ title, color, children }: { title: string; color: string
 
 function ResolutionInput({ value, theme, onChange }: { value: string; theme: CanvasTheme; onChange: (value: string) => void }) {
     return (
-        <label className="flex h-9 overflow-hidden rounded-full border text-sm" style={{ borderColor: theme.node.stroke, color: theme.node.text }}>
-            <input type="number" min={1} className="min-w-0 flex-1 bg-transparent px-3 text-center outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" value={value} onChange={(event) => onChange(event.target.value)} onMouseDown={(event) => event.stopPropagation()} />
-            <span className="grid w-7 place-items-center pr-1" style={{ color: theme.node.muted }}>
+        <label className="flex h-9 overflow-hidden rounded-[8px] border border-transparent bg-foreground/[0.04] text-sm transition-colors duration-150 focus-within:border-foreground/25" style={{ color: theme.node.text }}>
+            <input type="number" min={1} className="min-w-0 flex-1 bg-transparent pl-2 pr-0.5 text-center tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" value={value} onChange={(event) => onChange(event.target.value)} onMouseDown={(event) => event.stopPropagation()} />
+            <span className="grid w-5 shrink-0 place-items-center pr-1.5" style={{ color: theme.node.muted }}>
                 p
             </span>
         </label>
@@ -275,10 +277,10 @@ function DimensionInput({ prefix, value, disabled, theme, onChange }: { prefix: 
     );
 }
 
-function SizePreview({ width, height, color }: { width: number; height: number; color: string }) {
+function SizePreview({ width, height }: { width: number; height: number }) {
     if (!width || !height) return null;
     const longSide = Math.max(width, height);
-    const previewWidth = Math.max(10, Math.round((width / longSide) * 26));
-    const previewHeight = Math.max(10, Math.round((height / longSide) * 26));
-    return <span className="rounded-[3px] border-2" style={{ width: previewWidth, height: previewHeight, borderColor: color }} />;
+    const previewWidth = Math.max(10, Math.round((width / longSide) * 22));
+    const previewHeight = Math.max(10, Math.round((height / longSide) * 22));
+    return <span className="rounded-[3px] border-[1.75px] border-current" style={{ width: previewWidth, height: previewHeight }} />;
 }

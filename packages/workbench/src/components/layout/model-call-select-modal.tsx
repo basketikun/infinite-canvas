@@ -113,8 +113,8 @@ export function ModelCallSelectModal({ model, trigger, onSelect, onClose }: { mo
     return (
         <Dialog.Root open onOpenChange={(next) => { if (!next) dismiss(); }}>
             <Dialog.Portal container={trigger.closest<HTMLElement>('[role="dialog"]')}>
-                <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-[1100] flex flex-col overflow-y-auto bg-black/45 p-2 md:px-4">
-                    <Dialog.Content ref={setPanel} aria-describedby={undefined} className={`${styles.channels} model-call-picker workbench-dialog generation-workspace-controls settings-network relative m-auto w-full max-w-[880px] shrink-0 rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 outline-none`}
+                <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-[1100] flex flex-col overflow-y-auto bg-black/45 p-2 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 md:px-4">
+                    <Dialog.Content ref={setPanel} aria-describedby={undefined} className={`${styles.channels} model-call-picker workbench-dialog generation-workspace-controls settings-network relative m-auto w-full max-w-[880px] shrink-0 rounded-lg bg-(--workbench-elevated-panel) px-6 py-5 outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95`}
                         onEscapeKeyDown={(event) => {
                             if (editing) event.preventDefault();
                             else event.stopPropagation();
@@ -132,7 +132,7 @@ export function ModelCallSelectModal({ model, trigger, onSelect, onClose }: { mo
                                 {removedBuiltinIds.length > 0 && <DropdownMenu.Root>
                                     <DropdownMenu.Trigger asChild><Button type="button" size="xs" variant="ghost"><RotateCcw aria-hidden className="size-4" />恢复已隐藏的内置脚本</Button></DropdownMenu.Trigger>
                                     <DropdownMenu.Portal container={panel}>
-                                        <DropdownMenu.Content align="start" sideOffset={4} className="workbench-dialog z-[1101] max-h-(--radix-dropdown-menu-content-available-height) max-w-[calc(100vw_-_16px)] overflow-y-auto rounded-lg bg-(--workbench-elevated-panel) p-1 shadow-lg" onEscapeKeyDown={(event) => event.stopPropagation()}>
+                                        <DropdownMenu.Content align="start" sideOffset={4} className="workbench-dialog z-[1101] max-h-(--radix-dropdown-menu-content-available-height) max-w-[calc(100vw_-_16px)] origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto rounded-lg bg-(--workbench-elevated-panel) p-1 shadow-lg duration-150 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95" onEscapeKeyDown={(event) => event.stopPropagation()}>
                                             {builtinCallScripts.filter((item) => removedBuiltinIds.includes(item.id)).map((item) => <DropdownMenu.Item key={item.id} className="cursor-pointer rounded px-3 py-1.5 text-sm text-(--workbench-elevated-text) outline-none data-highlighted:bg-(--call-option-hover)" onSelect={() => void changeVisibility(item.id, true)}>{item.name}</DropdownMenu.Item>)}
                                         </DropdownMenu.Content>
                                     </DropdownMenu.Portal>

@@ -50,8 +50,8 @@ export function ModelScriptEditor({ value, modelName, container, onSave, onClose
     return (
         <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
             <Dialog.Portal container={container}>
-                <Dialog.Overlay className="fixed inset-0 z-[1200] bg-black/45" />
-                <Dialog.Content aria-describedby={undefined} className="model-script-editor workbench-dialog settings-network generation-workspace-controls fixed inset-0 z-[1200] flex h-dvh flex-col overflow-y-auto bg-(--workbench-elevated-panel) px-6 py-5 outline-none"
+                <Dialog.Overlay className="fixed inset-0 z-[1200] bg-black/45 duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0" />
+                <Dialog.Content aria-describedby={undefined} className="model-script-editor workbench-dialog settings-network generation-workspace-controls fixed inset-0 z-[1200] flex h-dvh flex-col overflow-y-auto bg-(--workbench-elevated-panel) px-6 py-5 outline-none duration-200 ease-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-[0.98] motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-[0.98]"
                     onEscapeKeyDown={(event) => {
                         event.stopPropagation();
                         const view = editor.current?.view;
