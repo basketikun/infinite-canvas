@@ -14,6 +14,10 @@ const audioUrl = "https://cdn.example/audio.mp3";
 const imageData = "data:image/png;base64,AA==";
 const videoData = "data:video/mp4;base64,AA==";
 const audioData = "data:audio/wav;base64,AA==";
+const localImage = "asset://images/image%3Aabc";
+const localVideo = "asset://media/video%3Adef";
+const localAudio = "asset://media/audio%3Aghi";
+const publicVideoUrl = "https://cdn.example/uploaded-video.mp4";
 const imageBlob = new Blob(["image"], { type: "image/png" });
 const videoBlob = new Blob(["video"], { type: "video/mp4" });
 const audioBlob = new Blob(["audio"], { type: "audio/mpeg" });
@@ -104,12 +108,12 @@ async function checkCase(script: CallScript, sample: Case) {
                     return source === videoUrl ? videoBlob : source === audioUrl ? audioBlob : imageBlob;
                 },
                 toDataUrl: async (source: string) => {
-                    assert.ok([imageUrl, lastImageUrl, imageData, "blob:image", "blob:video", "blob:audio"].includes(source), "未知素材输入");
-                    return source === "blob:video" ? videoData : source === "blob:audio" ? audioData : imageData;
+                    assert.ok([imageUrl, lastImageUrl, imageData, "blob:image", "blob:video", "blob:audio", localImage, localAudio].includes(source), "未知素材输入");
+                    return source === "blob:video" ? videoData : source === "blob:audio" || source === localAudio ? audioData : imageData;
                 },
                 toPublicUrl: async (source: string) => {
-                    assert.ok([imageUrl, lastImageUrl, videoUrl, audioUrl].includes(source), "未知公开素材");
-                    return source;
+                    assert.ok([imageUrl, lastImageUrl, videoUrl, audioUrl, localVideo].includes(source), "未知公开素材");
+                    return source === localVideo ? publicVideoUrl : source;
                 },
                 markdownImages: (text: string) => {
                     const urls: string[] = [];
@@ -776,6 +780,32 @@ for (const input of [
 ]) {
     wan.cases.push({ name: "缺少模型要求的素材时阻止创建", input, steps: [], error: /SCRIPT_/ });
 }
+
+const seedance = fixtures.find((fixture) => fixture.id === "seedance-video")!;
+seedance.cases.push({
+    name: "本地工作区素材转换后再提交，保留上游素材 ID",
+    input: { images: [localImage, "asset://asset-id"], videos: [localVideo], audios: [localAudio] },
+    steps: [{
+        method: "post", url: root + "/api/v3/contents/generations/tasks", headers: bearer,
+        data: {
+            model: "test-model",
+            content: [
+                { type: "text", text: "测试提示词" },
+                { type: "image_url", image_url: { url: imageData }, role: "reference_image" },
+                { type: "image_url", image_url: { url: "asset://asset-id" }, role: "reference_image" },
+                { type: "video_url", video_url: { url: publicVideoUrl }, role: "reference_video" },
+                { type: "audio_url", audio_url: { url: audioData }, role: "reference_audio" },
+            ],
+            duration: 6,
+            resolution: "720p",
+            ratio: "16:9",
+            generate_audio: true,
+            watermark: false,
+        },
+        response: { id: "task-1" },
+    }],
+    result: { id: "task-1" },
+});
 
 const kling = fixtures.find((fixture) => fixture.id === "kling-video")!;
 for (const images of [[imageUrl], [imageUrl, lastImageUrl]]) {

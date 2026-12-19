@@ -27,6 +27,8 @@ export const seedanceScripts = [createVideoProtocolScript(
 }`,
         create: String.raw`const endpoint = root + "/contents/generations/tasks";
 const referenceMode = options.mode === "reference" || videos.length > 0 || audios.length > 0;
+// 工作区本地素材为 asset://images/... 或 asset://media/...，需转换后再提交；其他 asset:// 是方舟素材 ID，原样透传。
+const isProviderAsset = (url) => url.startsWith("asset:") && !/^asset:\/\/(images|media)\//.test(url);
 const content = [{
     type: "text",
     text: prompt,
@@ -35,7 +37,7 @@ for (const [index, image] of images.entries()) {
     content.push({
         type: "image_url",
         image_url: {
-            url: image.startsWith("asset:") ? image
+            url: isProviderAsset(image) ? image
                 : /^https?:/.test(image) ? await utils.toPublicUrl(image) : await utils.toDataUrl(image),
         },
         role: referenceMode ? "reference_image" : index === 0 ? "first_frame" : "last_frame",
@@ -45,7 +47,7 @@ for (const video of videos) {
     content.push({
         type: "video_url",
         video_url: {
-            url: video.startsWith("asset:") ? video : await utils.toPublicUrl(video),
+            url: isProviderAsset(video) ? video : await utils.toPublicUrl(video),
         },
         role: "reference_video",
     });
@@ -54,7 +56,7 @@ for (const audio of audios) {
     content.push({
         type: "audio_url",
         audio_url: {
-            url: audio.startsWith("asset:") ? audio
+            url: isProviderAsset(audio) ? audio
                 : /^https?:/.test(audio) ? await utils.toPublicUrl(audio) : await utils.toDataUrl(audio),
         },
         role: "reference_audio",
