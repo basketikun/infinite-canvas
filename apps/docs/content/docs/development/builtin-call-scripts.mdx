@@ -96,9 +96,25 @@ Chat Completions 音频需使用支持音频输出的模型。脚本请求 `moda
 
 接入依据：[Agnes 生图文档](https://wiki.agnes-ai.com/en/docs/agnes-image-25-flash)、[视频文档](https://wiki.agnes-ai.com/en/docs/agnes-video-25)、[Flash 视频文档](https://wiki.agnes-ai.com/en/docs/agnes-video-25-flash)、[文本模型文档](https://wiki.agnes-ai.com/en/docs/agnes-30-flash)。
 
+## 使用 ImagineArt
+
+渠道地址填写 `https://api.imagine.art`（也可带 `/v1`），密钥填写自己的 ImagineArt API Key。添加模型后选择对应用途，并将「调用方式」设为「ImagineArt 协议生图」或「ImagineArt 协议视频」，例如：
+
+| 模型 | 用途 |
+| --- | --- |
+| `imagineart-2.0` | 文生图 |
+| `imagineart-2.0-edit` | 参考图编辑 |
+| 目录中的视频模型 | 文生、首尾帧或多素材参考视频 |
+
+生图与视频都是异步任务：脚本提交到 `/v1/image/generate` 或 `/v1/video/generate` 后查询 `/v1/generations/{id}/status`，完成时分别读取 `data.images`、`data.videos`。生图在脚本内轮询，视频保存任务 ID 后由应用持续查询，刷新后可恢复。
+
+该服务的输入字段按模型严格校验，未声明的字段会被拒绝，所以脚本只发送共同字段：生图发送提示词、换算后的比例和可选的 `image_urls`；视频发送提示词、时长、比例、分辨率，以及首尾帧的 `image_url` / `end_image_url` 或多素材参考的 `reference_image_urls` / `reference_video_urls` / `reference_audio_urls`。脚本不替换所选模型，首尾帧与多素材参考需要选择目录中声明了对应字段的模型变体。参考素材必须是公开 HTTPS 链接，本地素材需先通过对象存储转成公开链接。面板的尺寸、质量、声音与水印设置不发送；专用模型（如口型或超分）需要另存脚本后按其目录字段调整。
+
+接入依据：[ImagineArt API 文档](https://platform.imagine.art/docs)与[生成任务说明](https://docs.imagine.art/api/generations)。
+
 ## 视频协议
 
-内置视频共 11 个独立脚本，源码位于 `packages/model-runtime/src/call-scripts/`。同一协议的生成模式合并为一个条目，按模型与参考素材选择；每个条目可单独编辑和导出，导出的源码可独立运行。
+内置视频共 12 个独立脚本，源码位于 `packages/model-runtime/src/call-scripts/`。同一协议的生成模式合并为一个条目，按模型与参考素材选择；每个条目可单独编辑和导出，导出的源码可独立运行。
 
 | 协议 | 创建路径（原生） | 素材与模型要求 |
 | --- | --- | --- |
@@ -108,6 +124,7 @@ Chat Completions 音频需使用支持音频输出的模型。脚本请求 `moda
 | Vidu | `/ent/v2/text2video`、`img2video`、`start-end2video`、`reference2video` | 按图片数量和参考模式选择路径；使用 Token 鉴权 |
 | MiniMax | `/v1/video_generation` | 海螺 01 / 02 / 2.3；首尾帧能力取决于具体模型，不适用于 H3 v2 路径 |
 | Grok 生成 | `/v1/videos/generations` | 文生、图生、多图参考；首尾帧需 `grok-imagine-video-1.5`，音频文件参考需额外权限 |
+| ImagineArt | `/v1/video/generate` | 文生、首尾帧、多素材参考；按目录选择对应模型变体，素材需公开链接 |
 
 Wan 只选择「Wan 协议视频」：`kf2v` 模型使用首尾帧字段，`s2v` 模型使用图片与音频字段；Wan 3.0、Wan 2.7 的 `i2v` / `r2v` 使用 `input.media`，其中 `r2v` 的图片按参考素材提交。Wan 2.7 `t2v` 使用分辨率与比例，其他文生型号沿用尺寸字段。脚本不替换所选模型。格式参考[万相 3.0](https://help.aliyun.com/zh/model-studio/wan3-video-generation-api-reference)、[Wan 2.7 图生](https://www.alibabacloud.com/help/en/model-studio/image-to-video-general-api-reference)、[文生](https://www.alibabacloud.com/help/en/model-studio/text-to-video-api-reference)和[首尾帧](https://help.aliyun.com/zh/model-studio/legacy-image-to-video-by-first-and-last-frame-api-reference)文档。
 

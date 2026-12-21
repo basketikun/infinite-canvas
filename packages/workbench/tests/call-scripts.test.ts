@@ -106,6 +106,17 @@ async function checkCase(script: CallScript, sample: Case) {
                     for (const event of events) onEvent(event);
                 },
                 onDelta: (text: string) => deltas.push(text),
+                // 与运行器相同的轮询语义，但用模拟时钟推进，不真实等待。
+                poll: async <T, R>(request: () => Promise<T>, extract: (value: T) => R | null | undefined | false, pollOptions: { intervalMs?: number; timeoutMs?: number } = {}): Promise<R> => {
+                    let elapsed = 0;
+                    for (;;) {
+                        const result = extract(await request());
+                        if (result !== null && result !== undefined && result !== false) return result;
+                        elapsed += pollOptions.intervalMs ?? 2500;
+                        if (elapsed >= (pollOptions.timeoutMs ?? 300000)) throw new Error("插件轮询超时，请检查调用脚本或稍后重试");
+                    }
+                },
+                sleep: async () => {},
                 toBlob: async (source: string) => {
                     assert.ok([imageUrl, lastImageUrl, videoUrl, audioUrl].includes(source), "未知参考素材");
                     return source === videoUrl ? videoBlob : source === audioUrl ? audioBlob : imageBlob;
@@ -298,6 +309,79 @@ const fixtures: Fixture[] = [
             }],
             result: [{ url: imageUrl }],
         }],
+    },
+    {
+        id: "imagineart-image",
+        cases: [
+            {
+                name: "提交后轮询到完成，读取 data.images",
+                input: { model: "imagineart-2.0" },
+                steps: [
+                    {
+                        method: "post", url: root + "/v1/image/generate", headers: bearer,
+                        data: { model: "imagineart-2.0", input: { prompt: "测试提示词", aspect_ratio: "1:1" } },
+                        response: { status: "success", data: { id: "task-1", status: "pending", images: [] } },
+                    },
+                    {
+                        method: "get", url: root + "/v1/generations/task-1/status", headers: bearer,
+                        response: { status: "success", data: { id: "task-1", status: "processing", images: [] } },
+                    },
+                    {
+                        method: "get", url: root + "/v1/generations/task-1/status", headers: bearer,
+                        response: { status: "success", data: { id: "task-1", status: "completed", images: [{ url: imageUrl }] } },
+                    },
+                ],
+                result: [{ url: imageUrl }],
+            },
+            {
+                name: "参考图使用 image_urls，原始比例换算为共同比例",
+                input: { model: "imagineart-2.0-edit", images: [imageUrl], options: { ratio: "1024:768" } },
+                steps: [
+                    {
+                        method: "post", url: root + "/v1/image/generate", headers: bearer,
+                        data: { model: "imagineart-2.0-edit", input: { prompt: "测试提示词", aspect_ratio: "4:3", image_urls: [imageUrl] } },
+                        response: { status: "success", data: { id: "task-1", status: "pending", images: [] } },
+                    },
+                    {
+                        method: "get", url: root + "/v1/generations/task-1/status", headers: bearer,
+                        response: { status: "success", data: { id: "task-1", status: "completed", images: [{ url: lastImageUrl }] } },
+                    },
+                ],
+                result: [{ url: lastImageUrl }],
+            },
+            {
+                name: "生成失败是终态，不返回空图片",
+                input: { model: "imagineart-2.0" },
+                steps: [
+                    {
+                        method: "post", url: root + "/v1/image/generate", headers: bearer,
+                        data: { model: "imagineart-2.0", input: { prompt: "测试提示词", aspect_ratio: "1:1" } },
+                        response: { status: "success", data: { id: "task-1", status: "pending", images: [] } },
+                    },
+                    {
+                        method: "get", url: root + "/v1/generations/task-1/status", headers: bearer,
+                        response: { status: "success", data: { id: "task-1", status: "failed", images: [] } },
+                    },
+                ],
+                error: /image request failed/,
+            },
+            {
+                name: "长时间未完成时轮询超时，不返回成功结果",
+                input: { model: "imagineart-2.0" },
+                steps: [
+                    {
+                        method: "post", url: root + "/v1/image/generate", headers: bearer,
+                        data: { model: "imagineart-2.0", input: { prompt: "测试提示词", aspect_ratio: "1:1" } },
+                        response: { status: "success", data: { id: "task-1", status: "pending", images: [] } },
+                    },
+                    ...Array.from({ length: 200 }, (): Step => ({
+                        method: "get", url: root + "/v1/generations/task-1/status", headers: bearer,
+                        response: { status: "success", data: { id: "task-1", status: "processing", images: [] } },
+                    })),
+                ],
+                error: /轮询超时/,
+            },
+        ],
     },
     {
         id: "openai-text",
@@ -544,6 +628,37 @@ const videoFixtures: VideoFixture[] = [
         completed: { status: "completed", url: videoUrl },
     },
     {
+        id: "imagineart-video",
+        create: {
+            name: "首尾帧字段与任务 ID，不发送声音和水印开关",
+            input: { model: "seedance-2.5-frames", images: [imageUrl, lastImageUrl] },
+            steps: [{
+                method: "post", url: root + "/v1/video/generate", headers: bearer,
+                data: {
+                    model: "seedance-2.5-frames",
+                    input: {
+                        prompt: "测试提示词",
+                        duration: 6,
+                        aspect_ratio: "16:9",
+                        resolution: "720p",
+                        image_url: imageUrl,
+                        end_image_url: lastImageUrl,
+                    },
+                },
+                response: { status: "success", data: { id: "task-1", status: "pending", videos: [] } },
+            }],
+            result: { id: "task-1" },
+        },
+        query: { method: "get", url: root + "/v1/generations/task-1/status", headers: bearer },
+        pending: [
+            { status: "success", data: { id: "task-1", status: "pending", videos: [] } },
+            { status: "success", data: { id: "task-1", status: "processing", videos: [] } },
+        ],
+        failed: { status: "success", data: { id: "task-1", status: "failed", videos: [] } },
+        completed: { status: "success", data: { id: "task-1", status: "completed", videos: [{ url: videoUrl }] } },
+        invalid: { images: [imageUrl, lastImageUrl, imageUrl] },
+    },
+    {
         id: "seedance-video",
         create: {
             name: "首尾帧角色、尺寸与任务 ID",
@@ -716,6 +831,75 @@ for (const video of videoFixtures) {
         ],
     });
 }
+
+const imagineartVideo = fixtures.find((fixture) => fixture.id === "imagineart-video")!;
+imagineartVideo.cases.push(
+    {
+        name: "多素材参考使用 reference 字段，保持素材顺序",
+        input: { model: "seedance-2.5-references", images: [imageUrl], audios: [audioUrl], options: { mode: "reference" } },
+        steps: [{
+            method: "post", url: root + "/v1/video/generate", headers: bearer,
+            data: {
+                model: "seedance-2.5-references",
+                input: {
+                    prompt: "测试提示词",
+                    duration: 6,
+                    aspect_ratio: "16:9",
+                    resolution: "720p",
+                    reference_image_urls: [imageUrl],
+                    reference_audio_urls: [audioUrl],
+                },
+            },
+            response: { status: "success", data: { id: "task-1", status: "pending", videos: [] } },
+        }],
+        result: { id: "task-1" },
+    },
+    {
+        name: "Kling 系列时长按目录声明发送字符串",
+        input: { model: "kling-4.0" },
+        steps: [{
+            method: "post", url: root + "/v1/video/generate", headers: bearer,
+            data: {
+                model: "kling-4.0",
+                input: {
+                    prompt: "测试提示词",
+                    duration: "6",
+                    aspect_ratio: "16:9",
+                    resolution: "720p",
+                },
+            },
+            response: { status: "success", data: { id: "task-1", status: "pending", videos: [] } },
+        }],
+        result: { id: "task-1" },
+    },
+    {
+        name: "创建错误不返回成功任务",
+        input: { model: "seedance-2.5" },
+        steps: [{
+            method: "post", url: root + "/v1/video/generate", headers: bearer,
+            data: {
+                model: "seedance-2.5",
+                input: {
+                    prompt: "测试提示词",
+                    duration: 6,
+                    aspect_ratio: "16:9",
+                    resolution: "720p",
+                },
+            },
+            response: { status: "error", code: 402, message: "模拟服务错误" },
+        }],
+        error: /video request failed/,
+    },
+    {
+        name: "完成后无成品结束任务，不返回空视频",
+        input: { taskId: "task-1" },
+        steps: [{
+            method: "get", url: root + "/v1/generations/task-1/status", headers: bearer,
+            response: { status: "success", data: { id: "task-1", status: "completed", videos: [] } },
+        }],
+        result: { status: "failed" },
+    },
+);
 
 const wan = fixtures.find((fixture) => fixture.id === "wan-video")!;
 const wanModes = [

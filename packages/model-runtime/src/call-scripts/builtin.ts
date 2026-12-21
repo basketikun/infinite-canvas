@@ -2,6 +2,7 @@ import { openaiScripts } from "./openai.js";
 import { anthropicScripts } from "./anthropic.js";
 import { geminiScripts } from "./gemini.js";
 import { agnesScripts } from "./agnes.js";
+import { imagineartScripts } from "./imagineart.js";
 import { seedanceScripts } from "./seedance.js";
 import { wanScripts } from "./wan.js";
 import { klingScripts } from "./kling.js";
@@ -17,6 +18,7 @@ export const builtinCallScripts: CallScript[] = [
     ...anthropicScripts,
     ...geminiScripts,
     ...agnesScripts,
+    ...imagineartScripts,
     ...seedanceScripts,
     ...wanScripts,
     ...klingScripts,
