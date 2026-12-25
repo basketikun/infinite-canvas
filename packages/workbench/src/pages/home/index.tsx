@@ -109,10 +109,10 @@ export default function HomePage() {
         }
     };
 
-    return <main className="h-full overflow-y-auto bg-background bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px] dark:bg-[radial-gradient(rgba(245,245,244,.16)_1px,transparent_1px)] text-foreground" onScroll={loadMorePrompts}>
-        <div className="mx-auto w-full max-w-6xl px-6 pb-16 pt-12 sm:pt-16">
+    return <main className="h-full overflow-y-auto overflow-x-hidden bg-background bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px] dark:bg-[radial-gradient(rgba(245,245,244,.16)_1px,transparent_1px)] text-foreground" onScroll={loadMorePrompts}>
+        <div className="w-full px-4 pb-16 pt-10 sm:px-6 sm:pt-14 md:px-8 xl:px-10">
             <FadeContent blur y={8} duration={0.3}>
-                <header className="text-center">
+                <header className="mx-auto w-full max-w-5xl text-center">
                     <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-[38px]">
                         {greeting()}，今天想要<span className="text-primary">创作</span>什么？
                     </h1>
@@ -178,13 +178,13 @@ export default function HomePage() {
                             <ClickSpark><Button type="button" size="sm" onClick={() => navigate("/canvas?mode=new")}><Plus className="size-4" />新建画布</Button></ClickSpark>
                         </div>
                     </div>
-                    {!hydrated ? <div role="status" aria-label="正在读取画布" className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {Array.from({ length: 3 }, (_, index) => <div key={index} className="flex min-h-44 flex-col justify-between rounded-2xl bg-[#f1eee8] p-5 dark:bg-white/5">
+                    {!hydrated ? <div role="status" aria-label="正在读取画布" className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
+                        {Array.from({ length: 6 }, (_, index) => <div key={index} className="flex min-h-44 flex-col justify-between rounded-2xl bg-[#f1eee8] p-5 dark:bg-white/5">
                             <div className="space-y-3"><Skeleton className="h-6 w-2/3 rounded-lg" /><Skeleton className="h-4 w-1/2 rounded" /></div>
                             <Skeleton className="mt-8 h-3.5 w-28 rounded" />
                         </div>)}
-                    </div> : projects.length ? <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        {projects.slice(0, 3).map((project, index) => <AnimatedContent key={project.id} distance={10} duration={0.22} delay={index * 0.04}><CanvasProjectCard project={project} /></AnimatedContent>)}
+                    </div> : projects.length ? <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
+                        {projects.slice(0, 6).map((project, index) => <AnimatedContent key={project.id} distance={10} duration={0.22} delay={index * 0.04}><CanvasProjectCard project={project} /></AnimatedContent>)}
                     </div> : <div className="mt-5 flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-10 text-center">
                         <p className="text-sm text-muted-foreground">还没有画布</p>
                         <Button type="button" size="sm" onClick={() => navigate("/canvas?mode=new")}><Plus className="size-4" />新建画布</Button>
@@ -200,8 +200,8 @@ export default function HomePage() {
                         <p className="mt-1 text-xs text-muted-foreground">来自提示词库</p>
                     </div>
                 </div>
-                {promptsQuery.isLoading ? <div role="status" aria-label="正在加载素材" className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-                    {Array.from({ length: 8 }, (_, item) => <Skeleton key={item} className="aspect-square rounded-xl" />)}
+                {promptsQuery.isLoading ? <div role="status" aria-label="正在加载素材" className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,224px),1fr))] gap-4">
+                    {Array.from({ length: 12 }, (_, item) => <Skeleton key={item} className="aspect-square rounded-xl" />)}
                 </div> : promptsQuery.isError ? <p className="mt-4 rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">素材暂时无法加载。</p> : prompts.length ? <div className="mt-4"><PromptMasonry items={prompts} onOpen={setSelectedPrompt} onCopy={(item) => void copyText(item.prompt, "提示词已复制")} onSave={(item) => void savePromptAsset(item)} /></div> : <p className="mt-4 rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">暂无素材</p>}
                 {!promptsQuery.isLoading && !promptsQuery.isError && prompts.length ? <p className="mt-6 text-center text-xs text-muted-foreground">
                     {promptsQuery.isFetchingNextPage ? "加载中…" : promptsQuery.hasNextPage ? "继续向下滚动加载更多" : "已经到底了"}

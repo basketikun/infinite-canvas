@@ -70,10 +70,11 @@ function ImageResults({ log, actions }: { log: ImageLog; actions: CreateEntryAct
             <div className="@container">
                 <div className={cn(
                     "grid gap-2",
-                    count >= 4 ? "max-w-[920px] grid-cols-2 @3xl:grid-cols-3 @4xl:grid-cols-4"
-                        : count === 3 ? "max-w-[680px] grid-cols-2 @2xl:grid-cols-3"
-                            : count === 2 ? "max-w-[440px] grid-cols-2"
-                                : "max-w-[220px]",
+                    count >= 5 ? "max-w-full grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4 @6xl:grid-cols-5"
+                        : count === 4 ? "max-w-[1080px] grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4"
+                            : count === 3 ? "max-w-[800px] grid-cols-2 @2xl:grid-cols-3"
+                                : count === 2 ? "max-w-[540px] grid-cols-2"
+                                    : "max-w-[280px]",
                 )}>
                     {log.slots.map((slot, index) => {
                         const image = log.images.find((item) => item.id === slot.id);
@@ -117,11 +118,11 @@ function ImageResult({ log, image, index, actions }: { log: ImageLog; image: Sto
 
 function VideoResults({ log, actions }: { log: VideoLog; actions: CreateEntryActions }) {
     if (log.video) return <VideoResult log={log} video={log.video} actions={actions} />;
-    if (hasUnverifiedVideoTask(log)) return <div className="max-w-[480px] rounded-xl border p-4 text-sm text-muted-foreground">无法核实这项视频任务的原连接。请到提交时的渠道查看任务结果。</div>;
-    if (log.status === "pending" && !log.error) return <div className="max-w-[480px]"><PendingResult kind="video" /></div>;
-    if (log.status === "pending") return <div className="max-w-[480px]"><div className="grid aspect-video place-items-center rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">{log.error || "等待查询结果"}<Button className="mt-3" variant="outline" size="xs" onClick={() => actions.onWaitVideo(log)}>查询原任务</Button></div></div>;
+    if (hasUnverifiedVideoTask(log)) return <div className="max-w-[640px] rounded-xl border p-4 text-sm text-muted-foreground">无法核实这项视频任务的原连接。请到提交时的渠道查看任务结果。</div>;
+    if (log.status === "pending" && !log.error) return <div className="max-w-[640px]"><PendingResult kind="video" /></div>;
+    if (log.status === "pending") return <div className="max-w-[640px]"><div className="grid aspect-video place-items-center rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">{log.error || "等待查询结果"}<Button className="mt-3" variant="outline" size="xs" onClick={() => actions.onWaitVideo(log)}>查询原任务</Button></div></div>;
     return (
-        <div className="max-w-[480px]">
+        <div className="max-w-[640px]">
             <ResultMessage tone="error" text={log.status === "interrupted" ? "页面已重新打开，无法确认这次生成的结果。" : log.error || "生成失败"} />
             <div className="mt-2 flex gap-1">
                 <Button variant="ghost" size="xs" onClick={() => actions.onRegenerate(log)}>重新生成</Button>
@@ -133,7 +134,7 @@ function VideoResults({ log, actions }: { log: VideoLog; actions: CreateEntryAct
 function VideoResult({ log, video, actions }: { log: VideoLog; video: StoredOutputVideo; actions: CreateEntryActions }) {
     const [saving, setSaving] = useState(false);
     return (
-        <div className="max-w-[480px] overflow-hidden rounded-xl border bg-background">
+        <div className="max-w-[640px] overflow-hidden rounded-xl border bg-background">
             <MediaPlayer source={{ kind: "video", storageKey: video.storageKey, url: video.url, signal: actions.signal }} className="aspect-video w-full bg-black object-contain" />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2.5">
                 <p className="min-w-0 truncate text-[11px] tabular-nums text-muted-foreground">{`${video.width} × ${video.height} · ${formatBytes(video.bytes)} · ${formatDuration(video.durationMs)}`}</p>
@@ -151,9 +152,9 @@ function VideoResult({ log, video, actions }: { log: VideoLog; video: StoredOutp
 
 function AudioResults({ log, actions }: { log: AudioLog; actions: CreateEntryActions }) {
     if (log.audio) return <AudioResult log={log} audio={log.audio} actions={actions} />;
-    if (log.status === "pending" && !log.error) return <div className="max-w-[480px]"><PendingResult kind="audio" /></div>;
+    if (log.status === "pending" && !log.error) return <div className="max-w-[560px]"><PendingResult kind="audio" /></div>;
     return (
-        <div className="max-w-[480px]">
+        <div className="max-w-[560px]">
             <ResultMessage tone="error" text={log.status === "interrupted" ? "页面已重新打开，这次音频结果无法确认。" : log.error || "生成失败"} />
             <div className="mt-2 flex gap-1">
                 <Button variant="ghost" size="xs" onClick={() => actions.onRegenerate(log)}>重新生成</Button>
@@ -164,7 +165,7 @@ function AudioResults({ log, actions }: { log: AudioLog; actions: CreateEntryAct
 
 function AudioResult({ log, audio, actions }: { log: AudioLog; audio: StoredOutputAudio; actions: CreateEntryActions }) {
     return (
-        <div className="max-w-[480px] overflow-hidden rounded-xl border bg-background">
+        <div className="max-w-[560px] overflow-hidden rounded-xl border bg-background">
             <div className="p-3">
                 <MediaPlayer source={{ kind: "audio", storageKey: audio.storageKey, url: audio.url, signal: actions.signal }} className="w-full" />
             </div>

@@ -477,10 +477,10 @@ export default function CreatePage() {
     return (
         <main className="flex h-full min-w-0 overflow-hidden bg-background text-foreground">
             <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px] dark:bg-[radial-gradient(rgba(245,245,244,.16)_1px,transparent_1px)]">
-                {blank ? <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-10">
+                {blank ? <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-10 sm:px-6 md:px-8 xl:px-10">
                     <Button type="button" variant="ghost" size="sm" className="absolute right-4 top-4 lg:hidden" onClick={() => setHistoryOpen(true)}><History data-icon="inline-start" />创作记录</Button>
                     <h2 className="text-balance text-center text-3xl font-semibold tracking-tight sm:text-[38px]">{greeting()}，今天想要创作什么？</h2>
-                    <div className="mt-6 flex w-full max-w-[900px] flex-wrap items-center justify-center gap-2">
+                    <div className="mt-6 flex w-full max-w-5xl xl:max-w-[1120px] flex-wrap items-center justify-center gap-2">
                         {PRESET_PROMPTS.map((preset) => (
                             <button key={preset} type="button" title="点击填入输入框" aria-label={`填入提示词：${preset}`} onClick={() => setPrompt(preset)}
                                 className="rounded-full border border-border/70 bg-card px-4 py-2 text-sm text-muted-foreground shadow-sm transition-colors hover:border-foreground/20 hover:text-foreground">
@@ -488,10 +488,10 @@ export default function CreatePage() {
                             </button>
                         ))}
                     </div>
-                    <div className="mt-8 w-full max-w-[1000px]"><CreateComposer {...composerProps} inline /></div>
+                    <div className="mt-8 w-full"><CreateComposer {...composerProps} inline /></div>
                 </div> : <>
-                    <div ref={feed} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-6 pb-72 pt-8 lg:px-10 lg:pt-10">
-                        <div className="mx-auto w-full max-w-[1000px]">
+                    <div ref={feed} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-72 pt-8 sm:px-6 md:px-8 xl:px-10 lg:pt-10">
+                        <div className="mx-auto w-full max-w-5xl xl:max-w-6xl 2xl:max-w-[1280px]">
                             <div className="mb-10 flex items-center justify-between gap-4">
                                 <h2 className="min-w-0 truncate text-[26px] font-semibold tracking-[-0.03em]">{session?.title || "新对话"}</h2>
                                 <div className="flex shrink-0 items-center gap-2">

@@ -68,8 +68,8 @@ export default function CanvasPage() {
     if (hydrated && (mode === "new" || mode === "recent") && (!scope || failedAutoScope !== scope)) return <main className="flex h-full items-center justify-center bg-background text-sm text-stone-500">正在打开画布...</main>;
 
     return (
-        <main className="canvas-library generation-workspace-controls h-full overflow-auto bg-background text-stone-950 dark:text-stone-100">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
+        <main className="canvas-library generation-workspace-controls h-full overflow-y-auto overflow-x-hidden bg-background text-stone-950 dark:text-stone-100">
+            <div className="flex w-full flex-col gap-8 px-4 py-8 sm:px-6 md:px-8 xl:px-10 lg:py-10">
                 <FadeContent y={6} duration={0.22}>
                     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-6 dark:border-stone-800">
                         <div>
@@ -105,7 +105,7 @@ export default function CanvasPage() {
                 </FadeContent>
 
                 {!hydrated ? (
-                    <section role="status" aria-label="正在加载画布" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                    <section role="status" aria-label="正在加载画布" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-5">
                         {Array.from({ length: 6 }, (_, index) => (
                             <div key={index} className="flex min-h-44 flex-col justify-between rounded-2xl bg-[#f1eee8] p-5 dark:bg-white/5">
                                 <div className="space-y-3">
@@ -123,7 +123,7 @@ export default function CanvasPage() {
                         ))}
                     </section>
                 ) : projects.length ? (
-                    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-5">
                         {projects.map((project, index) => (
                             <AnimatedContent key={project.id} distance={10} duration={0.24} delay={Math.min(index * 0.03, 0.24)}>
                                 <CanvasProjectCard project={project} />

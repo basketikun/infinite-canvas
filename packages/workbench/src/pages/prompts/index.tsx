@@ -44,8 +44,8 @@ export default function PromptsPage() {
 
     return (
         <div className="flex h-full flex-col overflow-hidden bg-background text-stone-800 dark:text-stone-100">
-            <main className="min-h-0 flex-1 overflow-y-auto bg-background bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] px-4 py-6 [background-size:16px_16px] sm:px-6 lg:py-8 dark:bg-[radial-gradient(rgba(245,245,244,.16)_1px,transparent_1px)]" onScroll={handleListScroll}>
-                <div className="mx-auto max-w-7xl">
+            <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-background bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] px-4 py-6 [background-size:16px_16px] sm:px-6 md:px-8 xl:px-10 lg:py-8 dark:bg-[radial-gradient(rgba(245,245,244,.16)_1px,transparent_1px)]" onScroll={handleListScroll}>
+                <div className="w-full">
                     <FadeContent y={6} duration={0.22} className="text-center">
                         <h1 className="text-2xl font-semibold text-stone-950 dark:text-stone-100">提示词中心</h1>
                         <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">{`当前共 ${totalPrompts} 条提示词`}</p>
@@ -54,8 +54,8 @@ export default function PromptsPage() {
                         <PromptSearch value={titleKeyword} onChange={setTitleKeyword} placeholder="搜索标题、内容或标签" />
                         <div className="mt-4"><FilterGroup label="分类" options={promptCategoryOptions} selected={[selectedCategory]} onChange={setSelectedCategory} /></div>
                         <section className="min-w-0">
-                            {query.isLoading ? <div role="status" aria-label="正在加载提示词" className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                                {(["aspect-[3/4]", "aspect-square", "aspect-[4/5]", "aspect-[3/4]", "aspect-[4/5]", "aspect-[3/4]", "aspect-square", "aspect-[4/5]"] as const).map((ratio, index) => (
+                            {query.isLoading ? <div role="status" aria-label="正在加载提示词" className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(min(100%,224px),1fr))] gap-4">
+                                {(["aspect-[3/4]", "aspect-square", "aspect-[4/5]", "aspect-[3/4]", "aspect-[4/5]", "aspect-[3/4]", "aspect-square", "aspect-[4/5]", "aspect-[3/4]", "aspect-square", "aspect-[4/5]", "aspect-[3/4]"] as const).map((ratio, index) => (
                                     <Skeleton key={index} className={`${ratio} w-full rounded-xl`} />
                                 ))}
                             </div> : <div className="mt-5">

@@ -364,12 +364,12 @@ export default function AssetsPage() {
 
     return (
         <div className="flex h-full flex-col overflow-hidden bg-background text-stone-900 dark:text-stone-100">
-            <main className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] px-6 py-6 [background-size:16px_16px] dark:bg-[radial-gradient(rgba(245,245,244,.14)_1px,transparent_1px)]"
+            <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] px-4 py-6 [background-size:16px_16px] sm:px-6 md:px-8 xl:px-10 dark:bg-[radial-gradient(rgba(245,245,244,.14)_1px,transparent_1px)]"
                 onContextMenu={(event) => {
                     if (event.target instanceof Element && event.target.closest("header, [data-asset-card], [data-folder-card]")) return;
                     openContextMenu(event, { kind: "blank" });
                 }}>
-                <div className="mx-auto w-full max-w-[1600px]">
+                <div className="w-full">
                     <header className="asset-toolbar">
                         <h1 className="asset-toolbar-title">我的资产</h1>
 
@@ -428,14 +428,14 @@ export default function AssetsPage() {
                     </AnimatePresence>
 
                     <FadeContent key={currentFolder} y={5} duration={0.18} className="mt-6 flex flex-col gap-5">
-                        {visibleFolders.length ? <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                        {visibleFolders.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,216px),1fr))] gap-3">
                             {visibleFolders.map((folder) => <FolderCard key={folder.id} folder={folder} count={folderCounts.get(folder.id) ?? 0}
                                 age={folderAge(validAssets, folders, folder)}
                                 onOpen={() => selectFolder(folder.id)}
                                 onContextMenu={(event) => openContextMenu(event, { kind: "folder", folder })} />)}
                         </div> : null}
 
-                        {visibleAssets.length ? <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                        {visibleAssets.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,216px),1fr))] gap-3">
                             {visibleAssets.map((asset) => (
                                 <AssetCard key={asset.id} asset={asset} selecting={selecting} selected={selected.has(asset.id)}
                                     onSelect={() => toggleSelected(asset.id)}
