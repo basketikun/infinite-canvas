@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import type { PluginMenuItem, PluginMenuTarget } from "@infinite-canvas/plugin-sdk";
 import { readonlySnapshot } from "@infinite-canvas/plugin-sdk/readonly-snapshot";
 import type { ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
-import { getPluginErrorMessage, PluginError } from "@infinite-canvas/shared/plugins";
+import { PluginError } from "@infinite-canvas/shared/plugins";
+import { getCommandErrorMessage } from "@workbench/lib/error-debug";
 import { PluginBoundary } from "@workbench/components/plugins/plugin-contributions";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { MenuItemContentView } from "@workbench/components/plugins/menu-content-view";
@@ -29,7 +30,7 @@ export function usePluginMenu(target: PluginMenuTarget, defaults: PluginMenuItem
     const reportFailure = (error: unknown, id: string) => {
         if (binding !== pluginProjectBinding || binding?.signal.aborted || error instanceof PluginError && ["PLUGIN_INACTIVE", "PLUGIN_SCOPE_CLOSED", "PLUGIN_PROJECT_CHANGED"].includes(error.code)) return;
         console.error(`[plugins] menu action ${id} failed`, error);
-        toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error);
+        toast.error(getCommandErrorMessage(error), workbenchMessageOptions.error);
     };
     const execute = (item: PluginMenuItem) => {
         if (item.type !== "action" || item.hidden || item.disabled || !interaction.active || binding !== pluginProjectBinding) return;

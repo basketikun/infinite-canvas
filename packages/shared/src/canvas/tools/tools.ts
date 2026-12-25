@@ -55,7 +55,7 @@ function compactNodes(nodes: CanvasNode[], allNodes: CanvasNode[], detail = fals
         const content = node.type === "text" ? data.content as string | undefined : undefined;
         const truncated = !detail && content !== undefined && content.length > 240;
         const keys = detail
-            ? ["status", "groupId", "generationType", "imageEditMode", "model", "reasoningEffort", "size", "quality", "background", "count", "textCount", "seconds", "vquality", "generateAudio", "watermark", "videoMode", "audioVoice", "audioFormat", "audioSpeed", "audioInstructions", "naturalWidth", "naturalHeight", "durationMs", "mimeType", "storageKey", "primaryImageId", "primaryTextId", "freeResize", "fontSize"]
+            ? ["status", "groupId", "generationType", "imageEditMode", "model", "reasoningEffort", "size", "imageScale", "quality", "background", "count", "textCount", "seconds", "vquality", "generateAudio", "watermark", "videoMode", "audioVoice", "audioFormat", "audioSpeed", "audioInstructions", "naturalWidth", "naturalHeight", "durationMs", "mimeType", "storageKey", "primaryImageId", "primaryTextId", "freeResize", "fontSize"]
             : ["status", "groupId"];
         return {
             id: node.id, type: node.type, title: node.title, position: node.position, width: node.width, height: node.height,

@@ -6,6 +6,7 @@ import { requestVideoGeneration, storeGeneratedVideo } from "@workbench/services
 import { imageToDataUrl } from "@workbench/services/image-storage";
 import { getModelConfigIssue, modelOptionLabel, selectableModelsByCapability, useConfigStore, type AiConfig } from "@workbench/stores/use-config-store";
 import { buildGenerationConfig } from "@workbench/lib/canvas/canvas-generation-helpers";
+import { computeMediaSize, inferMediaRatio, normalizeMediaScale } from "@workbench/lib/media-size";
 import { capabilityCaller } from "./capability-caller";
 import { openedWorkSignal } from "./project-data";
 import { readPluginVideoTask, submitPluginVideo } from "./video-tasks";
@@ -54,7 +55,18 @@ export const workspaceModelMethods: ModelsCapability = {
     async generateImage(input, context) {
         const signal = input.signal ? AbortSignal.any([context.signal, input.signal]) : context.signal;
         signal.throwIfAborted();
-        const config = modelConfig("image", input.model, { count: String(input.count ?? 1), ...(input.size === undefined ? {} : { size: input.size }) });
+        const requestedScale = input.scale ?? input.resolution;
+        const normalizedScale = requestedScale === undefined ? undefined : normalizeMediaScale(requestedScale);
+        const hostSize = useConfigStore.getState().config.size || "auto";
+        const sizeOverrides: Partial<AiConfig> = normalizedScale !== undefined
+            ? {
+                  imageScale: normalizedScale,
+                  size: input.size !== undefined ? input.size : computeMediaSize(normalizedScale, inferMediaRatio(hostSize)),
+              }
+            : input.size !== undefined
+                ? { size: input.size, imageScale: undefined }
+                : {};
+        const config = modelConfig("image", input.model, { count: String(input.count ?? 1), ...sizeOverrides });
         const images = references(input.references ?? []);
         const items = images.length ? await requestEdit(config, input.prompt, images, { signal }) : await requestGeneration(config, input.prompt, { signal });
         const result = await Promise.all(items.map(async item => {

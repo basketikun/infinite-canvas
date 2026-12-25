@@ -1,6 +1,7 @@
 import { NODE_DEFAULT_SIZE } from "@infinite-canvas/shared/canvas/schema/node-specs";
 import { getNodeSpec } from "@workbench/constant/canvas";
 import { nodeSizeFromRatio } from "@workbench/lib/canvas/canvas-node-size";
+import { inferMediaScale } from "@workbench/lib/media-size";
 import type { AiConfig } from "@workbench/stores/use-config-store";
 import type { UploadedImage } from "@workbench/services/image-storage";
 import type { UploadedFile } from "@workbench/services/file-storage";
@@ -55,6 +56,7 @@ export function buildImageGenerationMetadata(type: CanvasImageGenerationType, co
         imageEditMode,
         model: config.model,
         size: config.size,
+        imageScale: inferMediaScale(config.size || "auto", config.imageScale),
         quality: config.quality,
         ...(config.background ? { background: config.background } : {}),
         count,

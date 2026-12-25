@@ -1260,7 +1260,7 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
                     />
                 ) : null}
 
-                {nodeInfo ? <CanvasNodeInfoModal node={infoNode} open={Boolean(infoNode)} onClose={nodeInfo.close} /> : null}
+                {nodeInfo ? <CanvasNodeInfoModal node={infoNode} projectId={session.projectId} open={Boolean(infoNode)} onClose={nodeInfo.close} /> : null}
 
                 {imageEditors}
 

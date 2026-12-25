@@ -11,7 +11,7 @@ export const openaiScripts: CallScript[] = [
         capability: "image",
         source: createCallScriptSource("image", String.raw`const { model, prompt, images, apiKey, options, utils } = params;
 // 图片生成与编辑；参考图存在时使用编辑请求。
-const { size, count } = options;
+const { size, ratio, resolution, count } = options;
 const quality = ["low", "medium", "high", "xhigh", "max"].includes(options.quality) ? options.quality : undefined;
 const background = options.background === "transparent" ? "transparent" : undefined;
 // 沿用此调用方式原有的尺寸约束，其他脚本自行决定支持的尺寸。
@@ -32,15 +32,33 @@ if (size) {
         throw new Error("unsupported image size");
     }
 }
+const normalizedResolution = typeof resolution === "string" ? resolution.trim().toUpperCase() : "";
+const rawRatio = typeof ratio === "string" ? ratio.trim() : "";
+let normalizedRatio = "";
+if (!size && !normalizedResolution && rawRatio && rawRatio.toLowerCase() !== "auto") {
+    const match = rawRatio.match(/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/);
+    const rw = match ? Number(match[1]) : NaN;
+    const rh = match ? Number(match[2]) : NaN;
+    if (
+        !match ||
+        !Number.isFinite(rw) ||
+        !Number.isFinite(rh) ||
+        rw <= 0 ||
+        rh <= 0 ||
+        Math.max(rw, rh) / Math.min(rw, rh) > 3
+    ) {
+        throw new Error("unsupported image size");
+    }
+    normalizedRatio = rawRatio;
+}
+const resolvedSize = size || normalizedResolution || normalizedRatio || "auto";
 const fields = {
     model,
     prompt,
     n: count,
     output_format: "png",
+    size: resolvedSize,
 };
-if (size) {
-    fields.size = size;
-}
 if (quality) {
     fields.quality = quality;
 }

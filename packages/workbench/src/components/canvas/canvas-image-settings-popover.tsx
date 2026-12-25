@@ -11,6 +11,7 @@ import type { AiConfig } from "@workbench/stores/use-config-store";
 type CanvasImageSettingsPopoverProps = {
     config: AiConfig;
     onConfigChange: (key: keyof AiConfig, value: string) => void;
+    onConfigPatch?: (patch: Partial<Record<"quality" | "size" | "imageScale" | "count" | "background", string>>) => void;
     onMissingConfig?: () => void;
     onOpenChange?: (open: boolean) => void;
     buttonClassName?: string;
@@ -20,7 +21,7 @@ type CanvasImageSettingsPopoverProps = {
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChange, buttonClassName, fixedRatio, placement = "topLeft" }: CanvasImageSettingsPopoverProps) {
+export function CanvasImageSettingsPopover({ config, onConfigChange, onConfigPatch, onOpenChange, buttonClassName, fixedRatio, placement = "topLeft" }: CanvasImageSettingsPopoverProps) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const buttonRef = useRef<HTMLSpanElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -57,7 +58,7 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChang
         };
     }, [onOpenChange, open]);
 
-    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} fixedRatio={fixedRatio} onConfigChange={onConfigChange} /> : null;
+    const panel = open && buttonRect ? <ImageSettingsPortal buttonRect={buttonRect} panelRef={panelRef} placement={placement} theme={theme} config={config} fixedRatio={fixedRatio} onConfigChange={onConfigChange} onConfigPatch={onConfigPatch} /> : null;
 
     return (
         <>
@@ -65,7 +66,7 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onOpenChang
                 <Button type="button" size="sm" variant="ghost" aria-expanded={open} className={buttonClassName || "h-8 max-w-[180px] justify-start rounded-full px-2.5"} style={{ background: theme.node.fill, color: theme.node.text }} onClick={() => updateOpen(!open)}>
                     <Settings2 className="size-3.5" />
                     <span className="truncate">
-                        {imageQualityLabel(quality)} · {imageSizeLabel(activeSize)}{fixedRatio ? "" : ` · ${count} 张`}
+                        {imageQualityLabel(quality)} · {imageSizeLabel(activeSize, config.imageScale)}{fixedRatio ? "" : ` · ${count} 张`}
                     </span>
                 </Button>
             </span>
@@ -82,6 +83,7 @@ function ImageSettingsPortal({
     config,
     fixedRatio,
     onConfigChange,
+    onConfigPatch,
 }: {
     buttonRect: DOMRect;
     panelRef: RefObject<HTMLDivElement | null>;
@@ -90,6 +92,7 @@ function ImageSettingsPortal({
     config: AiConfig;
     fixedRatio?: string;
     onConfigChange: (key: keyof AiConfig, value: string) => void;
+    onConfigPatch?: CanvasImageSettingsPopoverProps["onConfigPatch"];
 }) {
     const width = Math.min(520, window.innerWidth - 24);
     const gap = 8;
@@ -122,7 +125,7 @@ function ImageSettingsPortal({
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
         >
-            <ImageSettingsPanel config={config} fixedRatio={fixedRatio} onConfigChange={(key, value) => onConfigChange(key, value)} theme={theme} className="space-y-4" />
+            <ImageSettingsPanel config={config} fixedRatio={fixedRatio} onConfigChange={(key, value) => onConfigChange(key, value)} onConfigPatch={onConfigPatch} theme={theme} className="space-y-4" />
         </div>,
         document.body,
     );

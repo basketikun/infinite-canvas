@@ -13,6 +13,7 @@ import { buildAngleLabel, buildAnglePrompt, buildGenerationConfig, isGenerationC
 import { buildImageGenerationMetadata, imageMetadata } from "@workbench/lib/canvas/canvas-node-factory";
 import { fitNodeSize } from "@workbench/lib/canvas/canvas-node-size";
 import { readNodeResource } from "@workbench/lib/canvas/node-registry";
+import { recordNodeErrorDebug } from "@workbench/lib/canvas/node-error-debug";
 import { executeCommand } from "@workbench/lib/plugins/commands";
 import { pluginRegistry } from "@workbench/lib/plugins/registry";
 import { imageReferenceLabel } from "@workbench/lib/image-reference-prompt";
@@ -53,7 +54,7 @@ export function createImageEditCommands(generation: ImageEditGeneration) {
         const mask = "maskDataUrl" in input ? input : undefined;
         const generate = mask ? mask.generate : true;
         const { node, resource } = source(nodeId, context);
-        const config = generate ? { ...buildGenerationConfig(generation.getConfig(), node, "image"), count: "1", ...(mask ? { size: node.metadata?.size || "auto" } : {}) } : undefined;
+        const config = generate ? { ...buildGenerationConfig(generation.getConfig(), node, "image"), count: "1", ...(mask ? { size: node.metadata?.size || "auto", imageScale: node.metadata?.imageScale } : {}) } : undefined;
         if (config && !useConfigStore.getState().isAiConfigReady(config, config.model)) {
             const settings = useConfigStore.getState();
             settings.openConfigDialog(true, "builtin:channels", config.model);
@@ -138,6 +139,16 @@ export function createImageEditCommands(generation: ImageEditGeneration) {
             canceled = signal.aborted || isGenerationCanceled(error);
             if (generate && created && !resultAccepted && !canceled && !session.signal.aborted) {
                 const errorDetails = error instanceof ModelExecutionError ? error.message : getPluginErrorMessage(error);
+                recordNodeErrorDebug({
+                    projectId: session.projectId,
+                    nodeId: childId,
+                    pluginId: "builtin",
+                    commandId: mask ? "builtin:node-edit-image-mask" : "builtin:node-generate-image-angle",
+                    action: mask ? "mask-edit" : "angle-edit",
+                    displayedError: errorDetails,
+                    error,
+                    request: { prompt, model: config?.model, size: config?.size, referenceCount: references.length },
+                });
                 session.updateDocument((document) => ({ ...document, nodes: document.nodes.map((item) => item.id === childId ? { ...item, metadata: { ...item.metadata, status: "error", errorDetails } } : item) }), { source: { kind: "system", id: "generation" }, history: false });
             }
             throw error;

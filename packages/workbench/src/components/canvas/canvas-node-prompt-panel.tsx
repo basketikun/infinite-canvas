@@ -26,10 +26,10 @@ import { canvasApply, nodeGenerate, nodeStop } from "@infinite-canvas/plugin-sdk
 import { hostActions } from "@workbench/lib/canvas/host-actions";
 import { executeCommand } from "@workbench/lib/plugins/commands";
 import { workspaceBinding } from "@workbench/lib/plugins/registry";
-import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
+import { getCommandErrorMessage } from "@workbench/lib/error-debug";
 import { buildNodeMentionReferences } from "@workbench/lib/canvas/canvas-resource-references";
 import { applyNodeConfigPatch } from "@workbench/lib/canvas/canvas-node-factory";
-import { isStandaloneImportedImage } from "@workbench/lib/canvas/canvas-generation-helpers";
+import { isStandaloneImportedImage, resolveNodeImageScale } from "@workbench/lib/canvas/canvas-generation-helpers";
 import { isNodeGenerationStopped } from "@workbench/lib/canvas/confirm-node-stop";
 import { CanvasNodeReferenceBar } from "./canvas-node-reference-bar";
 
@@ -53,14 +53,16 @@ export function CanvasNodePromptPanel({ ctx, session, mode, onImageSettingsOpenC
     const fixedRatio = mode === "image" ? getNodeDefinition(node.type)?.useBuiltinPanel?.imageAspectRatio : undefined;
     const nodeConfig = buildNodeConfig(globalConfig, node, mode);
     // 固定宽高比的节点只保留分辨率选择，尺寸统一按该比例换算，一次生成一张。
-    const config = fixedRatio ? { ...nodeConfig, size: computeMediaSize(inferMediaScale(nodeConfig.size) === "auto" ? "2k" : inferMediaScale(nodeConfig.size), fixedRatio), count: "1" } : nodeConfig;
+    const fixedScale = inferMediaScale(nodeConfig.size, nodeConfig.imageScale);
+    const resolvedFixedScale = fixedScale === "auto" ? "2k" : fixedScale;
+    const config = fixedRatio ? { ...nodeConfig, size: computeMediaSize(resolvedFixedScale, fixedRatio), imageScale: resolvedFixedScale, count: "1" } : nodeConfig;
     const hasTextContent = mode === "text" && Boolean(node.metadata?.content);
     const hasUpstreamReferences = mentionReferences.some((reference) => reference.nodeId !== node.id);
     const hasImageContent = mode === "image" && !hasUpstreamReferences && (isStandaloneImportedImage(node) || node.metadata?.imageEditMode === "source" && Boolean(node.metadata?.references?.length));
     const canUseReferences = mentionReferences.some((reference) => reference.nodeId !== node.id && (mode === "audio" ? reference.kind === "text" : mode !== "text" || reference.kind === "text" || reference.kind === "image"));
     const [prompt, setPrompt] = useState(node.metadata?.composerContent ?? node.metadata?.prompt ?? "");
     const [expanded, setExpanded] = useState(false);
-    const report = (error: unknown) => { if (!ctx.scope.signal.aborted) void toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); };
+    const report = (error: unknown) => { if (!ctx.scope.signal.aborted) void toast.error(getCommandErrorMessage(error), workbenchMessageOptions.error); };
     const onConfigChange = (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>) => {
         const current = ctx.getNode(nodeId);
         if (!current) return;
@@ -91,7 +93,9 @@ export function CanvasNodePromptPanel({ ctx, session, mode, onImageSettingsOpenC
         // 生成绑定画布会话。面板收起只取消选中，不能中断已经提交并计费的请求。
         const scope = Object.freeze({ ...workspaceBinding, kind: "project" as const, projectId: session.projectId, signal: session.signal });
         void executeCommand(nodeGenerate, { nodeId: node.id, mode, prompt: text }, { scope }).catch((error) => {
-            if (!isNodeGenerationStopped(error)) report(error);
+            if (!session.signal.aborted && !isNodeGenerationStopped(error)) {
+                void toast.error(getCommandErrorMessage(error), workbenchMessageOptions.error);
+            }
         });
     };
 
@@ -140,6 +144,10 @@ export function CanvasNodePromptPanel({ ctx, session, mode, onImageSettingsOpenC
                                 placement="topLeft"
                                 buttonClassName="!h-10 !max-w-[170px] !justify-start !rounded-full !px-3"
                                 onConfigChange={(key, value) => onConfigChange(node.id, key === "count" ? { count: Number(value) || 1 } : { [key]: value })}
+                                onConfigPatch={(patch) => {
+                                    const { count, ...rest } = patch;
+                                    onConfigChange(node.id, { ...rest, ...(count !== undefined ? { count: Number(count) || 1 } : {}) });
+                                }}
                                 onMissingConfig={() => openConfigDialog(true)}
                                 onOpenChange={onImageSettingsOpenChange}
                             />
@@ -205,6 +213,7 @@ function buildNodeConfig(globalConfig: AiConfig, node: ReadonlyCanvasNode, mode:
         reasoningEffort: node.metadata?.reasoningEffort || globalConfig.reasoningEffort || defaultConfig.reasoningEffort,
         quality: node.metadata?.quality || globalConfig.quality || defaultConfig.quality,
         size: node.metadata?.size || (mode === "video" ? globalConfig.videoSize : globalConfig.size) || defaultConfig.size,
+        imageScale: mode === "image" ? resolveNodeImageScale(node.metadata, globalConfig.imageScale) : globalConfig.imageScale,
         videoSize: node.metadata?.size || globalConfig.videoSize || defaultConfig.videoSize,
         background: node.metadata?.background ?? globalConfig.background ?? defaultConfig.background,
         videoSeconds: node.metadata?.seconds || globalConfig.videoSeconds || defaultConfig.videoSeconds,

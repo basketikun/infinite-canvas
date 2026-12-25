@@ -43,6 +43,7 @@ function generationFlowOps(input: Record<string, unknown>, state: CanvasSnapshot
         prompt,
         model: input.model,
         size: input.size,
+        imageScale: input.imageScale,
         quality: input.quality,
         ...(mode === "text" ? { textCount: input.count } : { count: input.count }),
         seconds: input.seconds,

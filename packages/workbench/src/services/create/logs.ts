@@ -2,13 +2,14 @@ import type { StoredOutputAudio, StoredOutputImage, StoredOutputVideo, Workbench
 import type { AiConfig } from "@workbench/stores/use-config-store";
 import type { ReferenceImage } from "@workbench/types/image";
 import { normalizeAudioFormatValue, normalizeAudioSpeedValue, normalizeAudioVoiceValue } from "@workbench/lib/audio-generation";
+import { inferMediaScale } from "@workbench/lib/media-size";
 
 export type CreateKind = "image" | "video" | "audio";
 export type CreateMode = CreateKind | "agent";
 
-export type ImageLogConfig = Pick<AiConfig, "model" | "imageModel" | "quality" | "size" | "count">;
+export type ImageLogConfig = Pick<AiConfig, "model" | "imageModel" | "quality" | "size" | "imageScale" | "count"> & Partial<Pick<AiConfig, "background">>;
 export type VideoLogConfig = Pick<AiConfig, "model" | "videoModel" | "size" | "vquality" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoMode">;
-export type AudioLogConfig = Pick<AiConfig, "model" | "audioModel" | "audioVoice" | "audioFormat" | "audioSpeed">;
+export type AudioLogConfig = Pick<AiConfig, "model" | "audioModel" | "audioVoice" | "audioFormat" | "audioSpeed"> & Partial<Pick<AiConfig, "audioInstructions">>;
 
 export type ImageLog = {
     kind: "image";
@@ -124,7 +125,15 @@ export function buildImageLog(prompt: string, model: string, config: AiConfig, r
         createdAt: Date.now(), title: prompt.slice(0, 18) || "未命名", prompt,
         time: new Date().toLocaleString("zh-CN", { hour12: false }),
         model,
-        config: { model: config.model, imageModel: config.imageModel, quality: config.quality, size: config.size, count: config.count },
+        config: {
+            model: config.model,
+            imageModel: config.imageModel,
+            quality: config.quality,
+            size: config.size,
+            imageScale: inferMediaScale(config.size || "auto", config.imageScale),
+            count: config.count,
+            background: config.background ?? "",
+        },
         references,
         durationMs: 0, successCount: 0, failCount: 0, imageCount: count,
         size: config.size, quality: config.quality, status: "pending",
@@ -160,6 +169,7 @@ export function buildAudioLog(prompt: string, model: string, config: AiConfig, s
             audioVoice: normalizeAudioVoiceValue(config.audioVoice),
             audioFormat: normalizeAudioFormatValue(config.audioFormat),
             audioSpeed: normalizeAudioSpeedValue(config.audioSpeed),
+            audioInstructions: config.audioInstructions ?? "",
         },
         references: [], durationMs: 0, size: "", status: "pending",
     };

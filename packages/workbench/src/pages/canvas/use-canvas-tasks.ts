@@ -9,6 +9,7 @@ import type { ModelRequestOptions } from "@workbench/services/api/models/types";
 import type { CanvasSession } from "@workbench/lib/canvas/canvas-session";
 import { prepareImage } from "@workbench/lib/canvas/canvas-session-media";
 import { emitPluginEvent } from "@workbench/lib/plugins/runtime";
+import { clearNodeErrorDebug, recordNodeErrorDebug } from "@workbench/lib/canvas/node-error-debug";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
 
 type Binding = CanvasTaskBinding;
@@ -129,18 +130,37 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
         if (kind) emitPluginEvent("result.applied", { projectId, kind, nodeIds: [binding.nodeId], taskId: binding.taskId });
     }
 
-    function publishFailure(item: LiveTask, signal: AbortSignal, error: unknown, keep: boolean) {
-        publish(item, signal, { status: "error", errorDetails: error instanceof ModelExecutionError ? error.message : "暂时无法读取生成结果，请重新打开画布。" }, keep);
+    function publishFailure(item: LiveTask, signal: AbortSignal, error: unknown, keep: boolean, failedTask?: ModelTask) {
+        const errorDetails = error instanceof ModelExecutionError ? error.message : "暂时无法读取生成结果，请重新打开画布。";
+        const debugRecord = {
+            projectId,
+            nodeId: item.binding.nodeId,
+            action: "task-restore",
+            displayedError: errorDetails,
+            error,
+            model: failedTask?.model ? { kind: failedTask.action, model: failedTask.model, upstream: failedTask.upstream } : undefined,
+            upstream: failedTask?.upstream,
+            request: { taskId: item.binding.taskId },
+        };
+        recordNodeErrorDebug({ ...debugRecord, slotId: item.binding.slotId });
+        publish(item, signal, { status: "error", errorDetails }, keep);
+        if (item.binding.slotId && session.getSnapshot().nodes.find((node) => node.id === item.binding.nodeId)?.metadata?.status === "error") {
+            recordNodeErrorDebug(debugRecord);
+        }
         return false;
     }
 
-    async function applyCompleted(item: LiveTask, snapshot: ModelTask, signal: AbortSignal) {
+    async function applyCompleted(item: LiveTask, snapshot: ModelTask, signal: AbortSignal, onError?: (error: unknown) => void) {
         assertOwned(item.binding, signal, item);
         assertModelTaskTarget(snapshot, item.binding.taskId, targetOf(item.binding));
         let result: CanvasNodeMetadata;
         try { result = await resultMetadata(session, snapshot, signal); }
-        catch (error) { return publishFailure(item, signal, error, true); }
+        catch (error) {
+            onError?.(error);
+            return publishFailure(item, signal, error, true, snapshot);
+        }
         paused.current.delete(item.binding.taskId);
+        clearNodeErrorDebug(projectId, item.binding.nodeId, item.binding.slotId, item.binding.slotId ? { clearNodeLevel: true } : undefined);
         publish(item, signal, { ...result, status: "success", errorDetails: undefined }, false, snapshot.action);
         return true;
     }
@@ -222,7 +242,7 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
                     if (snapshot.status === "running") throw new ModelExecutionError("MODEL_UNAVAILABLE");
                     if (snapshot.status !== "cancelled") {
                         if (snapshot.status === "completed") await applyCompleted(item, snapshot, stopping);
-                        else publishFailure(item, stopping, new ModelExecutionError(snapshot.code!, snapshot.message), snapshot.status === "paused");
+                        else publishFailure(item, stopping, new ModelExecutionError(snapshot.code!, snapshot.message), snapshot.status === "paused", snapshot);
                         changed = true;
                         return false;
                     }
@@ -252,6 +272,7 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
             if (node.id !== binding.nodeId || !hasBinding(nodes, projectId, binding) || claimed.has(binding.taskId) || (previous && !replacing)) throw new ModelExecutionError("MODEL_TASK_CONFLICT");
             claimed.add(binding.taskId);
         }
+        let lastError: unknown;
         const results = await Promise.allSettled(bindings.map(async (binding) => {
             if (resume) paused.current.delete(binding.taskId);
             const slot = binding.slotId !== undefined ? new AbortController() : undefined;
@@ -259,6 +280,7 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
             const item: LiveTask = { binding, signal, owner: controller.signal, slot, terminal: false, restoring: true };
             const target = targetOf(binding);
             live.current.set(binding.taskId, item);
+            let failedTask: ModelTask | undefined;
             try {
                 let snapshot: ModelTask;
                 try {
@@ -277,6 +299,7 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
                             assertOwned(binding, signal, item);
                             assertModelTaskTarget(task, binding.taskId, target);
                             item.terminal = true;
+                            failedTask = task;
                         },
                     });
                 } catch (error) {
@@ -284,13 +307,17 @@ export function useCanvasTasks(session: CanvasSession, cancel: (signal: AbortSig
                     if (error instanceof ModelExecutionError && error.code === "MODEL_TASK_CONFLICT") throw error;
                     if (isPausedTaskError(error)) paused.current.add(binding.taskId);
                     else if (item.terminal) paused.current.delete(binding.taskId);
-                    return publishFailure(item, signal, error, !item.terminal);
+                    if (lastError === undefined) lastError = error;
+                    return publishFailure(item, signal, error, !item.terminal, failedTask);
                 }
-                return await applyCompleted(item, snapshot, signal);
+                return await applyCompleted(item, snapshot, signal, (error) => {
+                    if (lastError === undefined) lastError = error;
+                });
             } finally { forget(item); }
         }));
         for (const result of results) if (result.status === "rejected") throw result.reason;
-        return results.some((result) => result.status === "fulfilled" && result.value);
+        const restored = results.some((result) => result.status === "fulfilled" && result.value);
+        return { restored, error: lastError };
     }
 
     function clearPaused(taskId: string) {

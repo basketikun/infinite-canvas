@@ -2,6 +2,7 @@ import type { ModelExecutionConfig } from "@infinite-canvas/shared/model-executi
 import type { ModelCallFinished, ModelCallKind, ModelCallRequest, ModelCallResponse, ModelCallStarted, ModelCallUpstream, ModelCallUsage } from "@infinite-canvas/shared/model-calls";
 import { ModelExecutionError, modelErrorMessages } from "@infinite-canvas/shared/model-http";
 import { emitPluginEvent } from "@workbench/lib/plugins/runtime";
+import { attachErrorDebugContext } from "@workbench/lib/canvas/node-error-debug";
 import { findModelGroup, useConfigStore } from "@workbench/stores/use-config-store";
 import type { ModelAdapter } from "./types";
 
@@ -33,6 +34,21 @@ export function startModelCall(kind: ModelCallKind, config: ModelExecutionConfig
         fail(error: unknown, upstream?: ModelCallUpstream[]) {
             const cancelled = signal?.aborted || (error instanceof Error && ["AbortError", "CanceledError"].includes(error.name));
             const modelError = error instanceof ModelExecutionError ? error : undefined;
+            if (!cancelled) {
+                const scriptId = "scriptId" in config && typeof config.scriptId === "string" ? config.scriptId : undefined;
+                attachErrorDebugContext(error, {
+                    kind,
+                    model: config.model,
+                    scriptId,
+                    channelId: target?.channel.id,
+                    channelName: target?.channel.name,
+                    groupId: config.groupId,
+                    groupName: target?.group.name,
+                    request,
+                    upstream,
+                    durationMs: performance.now() - clock,
+                });
+            }
             finish(
                 cancelled ? "cancelled" : "failed",
                 undefined,

@@ -185,7 +185,7 @@ export const models = defineCapability<ModelsCapability>({
         listModels: { input: z.object({ capability: z.enum(modelCapabilities).optional() }).strict(), output: z.array(z.object({ value: z.string(), label: z.string() })) },
         defaultModel: { input: z.object({ capability: z.enum(modelCapabilities) }).strict(), output: z.string() },
         generateImage: {
-            input: z.object({ ...generationInput, references: z.array(z.string()).optional(), count: z.number().optional(), size: z.string().optional() }).strict(),
+            input: z.object({ ...generationInput, references: z.array(z.string()).optional(), count: z.number().optional(), size: z.string().optional(), scale: z.string().optional(), resolution: z.string().optional() }).strict(),
             output: z.object({ images: z.array(z.string()) }),
         },
         generateVideo: { input: videoInput, output: videoResult },

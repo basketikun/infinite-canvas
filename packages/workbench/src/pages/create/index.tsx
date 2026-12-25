@@ -17,7 +17,7 @@ import { useGroupedImagePreview } from "@workbench/hooks/use-grouped-image-previ
 import { useReferenceImages } from "@workbench/hooks/use-reference-images";
 import { useReferencePaste } from "@workbench/hooks/use-reference-paste";
 import { useCreateGeneration } from "./use-create-generation";
-import { isRuntimeOptionKey, type RuntimeOptions } from "./create-runtime-config";
+import { isRuntimeOptionKey, runtimeOptionsFromLog, type RuntimeOptions } from "./create-runtime-config";
 import { GenerationRecordDeletion, readGenerationRecords } from "@workbench/services/generation-records";
 import { storage } from "@workbench/services/storage/runtime";
 import { readImageBlob } from "@workbench/services/image-storage";
@@ -365,8 +365,10 @@ export default function CreatePage() {
     };
 
     const reuse = async (log: CreateLog) => {
+        const patch = runtimeOptionsFromLog(log);
         setType(log.kind);
         setPrompt(log.prompt);
+        setRuntimeOptions((prev) => ({ ...prev, ...patch }));
         await acceptReferences(log.references, pageAbort(), "replace");
     };
 

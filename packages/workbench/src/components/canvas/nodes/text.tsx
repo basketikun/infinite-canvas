@@ -4,10 +4,11 @@ import { toast } from "sonner";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import type { CanvasNodeContentProps, CanvasNodeContext, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
 import { canvasApply, nodeRetry, nodeSetTextContent } from "@infinite-canvas/plugin-sdk/builtin";
-import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
+import { getCommandErrorMessage } from "@workbench/lib/error-debug";
 import { CanvasResourceMentionTextarea } from "../canvas-resource-mention-textarea";
 import { CanvasNodeBatchFrame } from "../canvas-node-batch-frame";
 import { buildNodeMentionReferences } from "@workbench/lib/canvas/canvas-resource-references";
+import { CopyErrorButton } from "./copy-error-button";
 
 type TextSlot = NonNullable<NonNullable<ReadonlyCanvasNode["metadata"]>["texts"]>[number];
 
@@ -37,21 +38,24 @@ export function TextContent({ ctx }: CanvasNodeContentProps) {
     }, [editing]);
 
     const update = (content: string) => {
-        void ctx.commands.execute(nodeSetTextContent, { nodeId: node.id, content }, { scope: ctx.scope }).catch((error) => { if (!ctx.scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); });
+        void ctx.commands.execute(nodeSetTextContent, { nodeId: node.id, content }, { scope: ctx.scope }).catch((error) => { if (!ctx.scope.signal.aborted) toast.error(getCommandErrorMessage(error), workbenchMessageOptions.error); });
     };
 
     const selectPrimary = (textId: string) => {
         const text = ctx.getNode(node.id)?.metadata?.texts?.find((item) => item.id === textId);
         if (!text?.content) return;
-        void ctx.commands.execute(canvasApply, { ops: [{ type: "update_node", id: node.id, metadata: { content: text.content, primaryTextId: text.id } }] }, { scope: ctx.scope }).catch((error) => { if (!ctx.scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); });
+        void ctx.commands.execute(canvasApply, { ops: [{ type: "update_node", id: node.id, metadata: { content: text.content, primaryTextId: text.id } }] }, { scope: ctx.scope }).catch((error) => { if (!ctx.scope.signal.aborted) toast.error(getCommandErrorMessage(error), workbenchMessageOptions.error); });
     };
 
     if (!texts.length && !content && node.metadata?.status === "loading") return <TextSlotStatus ctx={ctx} text={{ id: node.id, content: "", status: "loading" }} />;
     if (!texts.length && node.metadata?.status === "error") return <div className="flex max-w-[260px] flex-col items-center gap-3 px-5 text-center">
         <div className="text-xs leading-5 text-destructive">{node.metadata.errorDetails || "生成失败"}</div>
-        <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }} onClick={(event) => { event.stopPropagation(); void ctx.commands.execute(nodeRetry, { nodeId: node.id }, { scope: ctx.scope }).catch((error) => { if (!ctx.scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); }); }}>
-            <RefreshCw className="size-3.5" />重试
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+            <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition hover:scale-[1.02]" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }} onClick={(event) => { event.stopPropagation(); void ctx.commands.execute(nodeRetry, { nodeId: node.id }, { scope: ctx.scope }).catch((error) => { if (!ctx.scope.signal.aborted) toast.error(getCommandErrorMessage(error), workbenchMessageOptions.error); }); }} onMouseDown={(event) => event.stopPropagation()}>
+                <RefreshCw className="size-3.5" />重试
+            </button>
+            <CopyErrorButton node={node} projectId={ctx.scope.projectId} theme={theme} />
+        </div>
     </div>;
 
     return <CanvasNodeBatchFrame batchCount={texts.length} expanded={expanded}>
@@ -95,6 +99,7 @@ function TextSlotStatus({ ctx, text }: { ctx: CanvasNodeContext; text: TextSlot 
     const loading = text.status === "loading";
     return <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center" style={{ background: theme.node.fill, color: failed ? theme.node.text : theme.node.activeStroke }}>
         {failed ? <span className="text-xs leading-5">{text.errorDetails || "生成失败"}</span> : loading ? <div className="size-10 animate-spin rounded-full border-2" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} /> : <span className="text-xs">没有返回内容</span>}
+        {failed ? <CopyErrorButton node={ctx.node} projectId={ctx.scope.projectId} slotId={text.id} theme={theme} /> : null}
         {loading ? <span className="text-[10px] tracking-[0.2em]">生成中</span> : null}
     </div>;
 }

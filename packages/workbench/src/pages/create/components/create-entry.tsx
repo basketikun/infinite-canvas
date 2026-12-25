@@ -204,7 +204,7 @@ function entrySummary(log: CreateLog) {
     if (log.kind === "image") return [
         modelOptionName(log.config.imageModel || log.model),
         imageQualityLabel(log.config.quality),
-        imageSizeLabel(log.config.size),
+        imageSizeLabel(log.config.size, log.config.imageScale),
         `${log.imageCount} 张`,
     ].filter(Boolean);
     return [

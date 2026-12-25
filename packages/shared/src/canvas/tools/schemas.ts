@@ -56,6 +56,7 @@ const textNodeSchema = z.object({
 const generationOptionsSchema = z.object({
     model: z.string().optional(),
     size: z.string().optional(),
+    imageScale: z.string().optional(),
     quality: z.string().optional(),
     count: z.number().optional(),
     seconds: z.string().optional(),

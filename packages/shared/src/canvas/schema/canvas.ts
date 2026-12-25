@@ -55,6 +55,7 @@ export const nodeMetadataSchema = z.object({
     model: z.string().optional(),
     reasoningEffort: z.enum(["auto", "low", "medium", "high", "xhigh"]).optional(),
     size: z.string().optional(),
+    imageScale: z.string().optional(),
     quality: z.string().optional(),
     background: z.string().optional(),
     count: z.number().optional(),

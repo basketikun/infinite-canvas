@@ -16,6 +16,7 @@ import type { CanvasNodeToolbarItem, PluginMenuItem } from "@infinite-canvas/plu
 import { CanvasToolbarContent } from "./canvas-toolbar-content";
 import { ImageToolSettingsModal } from "./canvas-image-toolbar-settings-modal";
 import { IMAGE_TOOLBAR_PREFERENCES_KEY, isImageToolbarToolVisible, type ImageToolbarPreferences } from "./canvas-image-toolbar-preferences";
+import { CopyErrorButton } from "./nodes/copy-error-button";
 
 type CanvasNodeHoverToolbarProps = {
     node: CanvasNodeData | null;
@@ -112,7 +113,7 @@ export function CanvasNodeHoverToolbar({ node, viewport, onKeep, onLeave, extraT
     );
 }
 
-export function CanvasNodeInfoModal({ node, open, onClose }: { node: CanvasNodeData | null; open: boolean; onClose: () => void }) {
+export function CanvasNodeInfoModal({ node, projectId, open, onClose }: { node: CanvasNodeData | null; projectId?: string; open: boolean; onClose: () => void }) {
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
 
     const [view, setView] = useState<"info" | "json">("info");
@@ -158,8 +159,12 @@ export function CanvasNodeInfoModal({ node, open, onClose }: { node: CanvasNodeD
                             {node.metadata?.webVideoTask ? <InfoRow label="任务 ID" value={node.metadata.webVideoTask.id} /> : null}
                             {imageBytes ? <InfoRow label="图片大小" value={formatBytes(imageBytes)} /> : null}
                             {node.metadata?.errorDetails ? (
-                                <div className="rounded-lg border p-3 text-red-400" style={{ borderColor: theme.node.stroke }}>
-                                    {node.metadata.errorDetails}
+                                <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: theme.node.stroke }}>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-medium text-red-400">错误信息</span>
+                                        <CopyErrorButton node={node} projectId={projectId} variant="inline" theme={theme} />
+                                    </div>
+                                    <div className="whitespace-pre-wrap break-words text-red-400">{node.metadata.errorDetails}</div>
                                 </div>
                             ) : null}
                         </div>

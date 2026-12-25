@@ -32,12 +32,17 @@ export function ConfigPreferences() {
         switch (category) {
             case "quality": return updateConfig("quality", value);
             case "imageScale": {
+                updateConfig("imageScale", value);
                 const currentRatio = inferMediaRatio(config.size || "auto");
-                if (value === "auto" && currentRatio === "auto") return updateConfig("size", "auto");
-                const fallbackRatio = options.imageRatio.find((option) => option.enabled && option.value !== "auto")?.value || "1:1";
-                return updateConfig("size", computeMediaSize(value, currentRatio === "auto" ? fallbackRatio : currentRatio));
+                updateConfig("size", computeMediaSize(value, currentRatio));
+                return;
             }
-            case "imageRatio": return updateConfig("size", computeMediaSize(inferMediaScale(config.size || "auto"), value));
+            case "imageRatio": {
+                const currentScale = inferMediaScale(config.size || "auto", config.imageScale);
+                updateConfig("imageScale", currentScale);
+                updateConfig("size", computeMediaSize(currentScale, value));
+                return;
+            }
             case "imageCount": return updateConfig("count", value);
             case "videoResolution": {
                 updateConfig("vquality", value);
@@ -149,7 +154,7 @@ function optionValuePlaceholder(category: GenerationOptionCategory) {
 function readCategoryDefault(category: GenerationOptionCategory, config: AiConfig) {
     switch (category) {
         case "quality": return config.quality || "auto";
-        case "imageScale": return inferMediaScale(config.size || "auto");
+        case "imageScale": return inferMediaScale(config.size || "auto", config.imageScale);
         case "imageRatio": return inferMediaRatio(config.size || "auto");
         case "imageCount": return String(Math.max(1, Math.floor(Math.abs(Number(config.count)) || 1)));
         case "videoResolution": return parseVideoResolution(config.vquality);

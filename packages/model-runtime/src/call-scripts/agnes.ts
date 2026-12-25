@@ -9,16 +9,20 @@ export const agnesScripts: CallScript[] = [
         logo: "/icons/agnes.png",
         capability: "image",
         source: createCallScriptSource("image", String.raw`const { model, prompt, images, options, utils } = params;
-if (!options.size) {
+const normalizedResolution = typeof options.resolution === "string" ? options.resolution.trim().toUpperCase() : "";
+const resolvedSize = ["1K", "2K", "3K", "4K"].includes(normalizedResolution)
+    ? normalizedResolution
+    : options.size;
+const rawRatio = typeof options.ratio === "string" ? options.ratio.trim() : "";
+const normalizedRatio = rawRatio && rawRatio.toLowerCase() !== "auto" ? rawRatio : "";
+if (!resolvedSize && !normalizedRatio) {
     throw new Error("SCRIPT_IMAGE_SIZE_REQUIRED");
 }
 const body = {
     model,
     prompt,
-    size: ["1K", "2K", "3K", "4K"].includes(options.resolution)
-        ? options.resolution
-        : options.size,
-    ...(options.ratio ? { ratio: options.ratio } : {}),
+    ...(resolvedSize ? { size: resolvedSize } : {}),
+    ...(normalizedRatio ? { ratio: normalizedRatio } : {}),
     ...(images.length
         ? {
               extra_body: {

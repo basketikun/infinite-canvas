@@ -49,7 +49,10 @@ export type ModelErrorCode = keyof typeof modelErrorMessages;
 
 /** detail 为模型服务返回的错误说明，有则直接展示，否则展示错误码文案。 */
 export class ModelExecutionError extends Error {
-    constructor(public code: ModelErrorCode, public detail?: string) { super(detail ?? modelErrorMessages[code]); }
+    constructor(public code: ModelErrorCode, public detail?: string) {
+        super(detail ?? modelErrorMessages[code]);
+        this.name = "ModelExecutionError";
+    }
 }
 
 export type ModelMediaInput = { url?: string; storageKey?: string };

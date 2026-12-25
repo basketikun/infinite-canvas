@@ -88,7 +88,9 @@ export type ModelGenerationInput = {
 
 export type GenerateImageInput = ModelGenerationInput & {
     count?: number; // 期望生成张数(宿主会按模型上限裁剪)
-    size?: string; // 形如 "1024x1024" / "auto";缺省用宿主当前配置
+    size?: string; // 形如 "1024x1024" / "1:1" / "auto";缺省用宿主当前配置
+    scale?: string; // 可选分辨率档位，如 "1k" / "2k" / "4k" / "auto"
+    resolution?: string; // 可选分辨率档位别名，如 "1K" / "2K" / "4K"
 };
 
 export type GenerateImageResult = {

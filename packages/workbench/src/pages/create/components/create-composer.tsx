@@ -51,7 +51,7 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
     const disabled = !prompt || running;
     const summary = type === "agent" ? "" : type === "image"
-        ? `${imageSizeLabel(config.size).replace(/^(\d+)k/i, "$1K")} · ${Math.max(1, Math.min(10, Number(config.count) || 1))} 张`
+        ? `${imageSizeLabel(config.size, config.imageScale)} · ${Math.max(1, Math.min(10, Number(config.count) || 1))} 张`
         : type === "video"
             ? `${videoResolutionLabel(config.vquality)} · ${videoSizeLabel(config.videoSize)} · ${videoSecondsLabel(config.videoSeconds)}`
             : `${audioVoiceLabel(config.audioVoice)} · ${audioFormatLabel(config.audioFormat)} · ${audioSpeedLabel(config.audioSpeed)}`;

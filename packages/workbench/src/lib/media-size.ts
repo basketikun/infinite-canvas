@@ -1,4 +1,5 @@
 export const mediaScaleOptions = ["1k", "2k", "4k", "auto"] as const;
+export type MediaScale = (typeof mediaScaleOptions)[number] | (string & {});
 export const mediaRatioOptions = [
     { value: "1:1", width: 1, height: 1 },
     { value: "2:3", width: 2, height: 3 },
@@ -46,27 +47,35 @@ export const videoRatioOptions = [
 export const VIDEO_SECONDS_MIN = 4;
 export const VIDEO_SECONDS_MAX = 30;
 
-export function normalizeMediaScale(value: string | undefined) {
+export function findPresetRatio(size: string) {
+    const pixels = parsePixelSize(size);
+    if (!pixels) return undefined;
+    const normalized = `${pixels.width}x${pixels.height}`;
+    for (const presets of Object.values(imageSizePresets)) {
+        const preset = Object.entries(presets).find(([, value]) => value === normalized);
+        if (preset) return preset[0];
+    }
+    return undefined;
+}
+
+export function normalizeMediaScale(value: string | undefined): MediaScale {
     const scale = String(value || "").trim().toLowerCase();
     if (scale === "2k" || scale === "2048") return "2k";
     if (scale === "4k" || scale === "3840") return "4k";
     if (scale === "auto") return "auto";
     if (mediaScaleOptions.includes(scale as (typeof mediaScaleOptions)[number])) return scale;
+    if (/^\d+k$/i.test(scale)) return scale;
     return "1k";
 }
 
-export function inferMediaScale(size: string, storedScale?: string) {
-    if (storedScale) return normalizeMediaScale(storedScale);
+export function inferMediaScale(size: string, storedScale?: string): MediaScale {
+    if (storedScale && storedScale.trim()) return normalizeMediaScale(storedScale);
     if (!size || size === "auto") return "auto";
     if (parseAspectRatio(size)) return "auto";
     const pixels = parsePixelSize(size);
     if (!pixels) return "auto";
     const presetScale = Object.keys(imageSizePresets).find((scale) => Object.values(imageSizePresets[scale]).includes(`${pixels.width}x${pixels.height}`));
-    if (presetScale) return presetScale;
-    const longSide = Math.max(pixels.width, pixels.height);
-    if (longSide >= 3072) return "4k";
-    if (longSide >= 1536) return "2k";
-    return "1k";
+    return presetScale ?? "auto";
 }
 
 export function inferMediaRatio(size: string, fallback = "1:1") {
@@ -109,7 +118,8 @@ export function computeMediaSize(scale: string, ratio: string) {
 export function readMediaDimensions(size: string, scale: string, ratio: string) {
     const pixels = parsePixelSize(size);
     if (pixels) return pixels;
-    const computed = computeMediaSize(scale === "auto" ? "1k" : scale, ratio === "auto" ? "1:1" : ratio);
+    if (ratio === "auto" || !ratio) return { width: 0, height: 0 };
+    const computed = computeMediaSize(scale === "auto" ? "1k" : scale, ratio);
     return parsePixelSize(computed) || { width: 0, height: 0 };
 }
 

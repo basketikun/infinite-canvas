@@ -7,8 +7,9 @@ import { nanoid } from "nanoid";
 import type { CommandContext, PluginCommand } from "@infinite-canvas/plugin-sdk";
 import { bindHostActions } from "@workbench/lib/canvas/host-actions";
 import { commands, nodeGenerate, nodeRetry, nodeStop, nodeOpenPanel, nodeSetTextContent } from "@infinite-canvas/plugin-sdk/builtin";
-import { PluginError, getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
+import { PluginError } from "@infinite-canvas/shared/plugins";
 import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
+import { getCommandErrorMessage } from "@workbench/lib/error-debug";
 import { CanvasNodeType, isWebVideoTaskOwner, type CanvasNodeData, type CanvasNodeMetadata, type CanvasNodeImage, type CanvasNodeText, type CanvasWebVideoTask } from "@infinite-canvas/shared/canvas/schema/canvas";
 import { NODE_DEFAULT_SIZE } from "@infinite-canvas/shared/canvas/schema/node-specs";
 import type { CanvasDocumentOp } from "@infinite-canvas/shared/canvas/ops/apply";
@@ -30,11 +31,12 @@ import { useAssetStore } from "@workbench/stores/use-asset-store";
 import { getDataUrlByteSize } from "@workbench/lib/image-utils";
 import { fitNodeSize } from "@workbench/lib/canvas/canvas-node-size";
 import { audioMetadata, buildAudioGenerationMetadata, buildImageGenerationMetadata, createCanvasNode, imageMetadata, videoMetadata } from "@workbench/lib/canvas/canvas-node-factory";
-import { buildGenerationConfig, generationReferences, getGenerationCount, hasResumableVideoTask, isGenerationCanceled, isStandaloneImportedImage, resetWebVideoSubmission, resolveMetadataReferences } from "@workbench/lib/canvas/canvas-generation-helpers";
+import { buildGenerationConfig, generationReferences, getGenerationCount, hasResumableVideoTask, isGenerationCanceled, isStandaloneImportedImage, resetWebVideoSubmission, resolveMetadataReferences, resolveNodeImageScale } from "@workbench/lib/canvas/canvas-generation-helpers";
 import { buildNodeGenerationContext, buildNodeResponseMessages } from "@workbench/components/canvas/canvas-node-generation";
 import type { CanvasNodeGenerationMode } from "@workbench/components/canvas/canvas-node-prompt-panel";
 import type { ReferenceVideo, ReferenceAudio } from "@workbench/types/media";
 import { resolveNodeRetryTarget, setTextNodeContent, startNodeGenerationRequest, stopNodeGenerationRequests, type CanvasGenerationRequest } from "@workbench/lib/canvas/node-generation-state";
+import { clearNodeErrorDebug, recordNodeErrorDebug } from "@workbench/lib/canvas/node-error-debug";
 import { confirmNodeStop, type NodeStopConfirmation } from "@workbench/lib/canvas/confirm-node-stop";
 import { readWebVideoTaskResult, sameWebVideoTask, saveWebVideoTask } from "./web-video-task";
 import { createImageEditCommands, type ApplyCanvasImageResult } from "./image-edit-generation";
@@ -49,7 +51,7 @@ const NODE_STATUS_ERROR = "error" as const;
 
 function generationErrorMessage(error: unknown) {
     console.error("[canvas] node generation", error);
-    return error instanceof ModelExecutionError ? error.message : getPluginErrorMessage(error);
+    return getCommandErrorMessage(error);
 }
 
 function applyGeneratedVideo(item: CanvasNodeData, video: UploadedFile, extra: CanvasNodeData["metadata"] = {}): CanvasNodeData {
@@ -198,6 +200,14 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             if (!current || !isWebVideoTaskOwner(projectId, current, binding) || !sameWebVideoTask(current.metadata?.webVideoTask, binding) || generationRequestsRef.current.get(binding.nodeId) !== request) throw new PluginError("PLUGIN_INACTIVE", { cause: error });
             const failed = isVideoTaskFailed(error);
             const errorDetails = generationErrorMessage(failed ? new ModelExecutionError("MODEL_TASK_FAILED") : error);
+            recordNodeErrorDebug({
+                projectId,
+                nodeId: binding.nodeId,
+                action: "video-poll",
+                displayedError: errorDetails,
+                error,
+                request: { taskId: binding.id, model: binding.model, scriptId: binding.scriptId },
+            });
             setGenerationNodes((nodes) => nodes.map((node) => node.id === binding.nodeId
                 ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, errorDetails, webVideoTask: failed ? undefined : binding } } : node));
             throw error;
@@ -262,6 +272,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             if (automatic && saved.paused) return;
             const active = generationRequestsRef.current.get(node.id);
             if (active && !active.controller.signal.aborted) throw new PluginError("PLUGIN_INACTIVE");
+            clearNodeErrorDebug(projectId, node.id);
             const controller = startGenerationRequest(node.id, saved.sourceId, node.id, new AbortController(), parentSignal);
             const request = generationRequestsRef.current.get(node.id)!;
             setRunningNodeId(node.id);
@@ -377,14 +388,16 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 if (!scene) throw new PluginError("PLUGIN_OPERATION_FAILED");
                 const fullPrompt = (builtinPanel.promptPrefix || "") + scene;
                 const fixedRatio = builtinPanel.imageAspectRatio;
-                const scale = inferMediaScale(generationConfig.size);
-                const imageConfig = fixedRatio ? { ...generationConfig, size: computeMediaSize(scale === "auto" ? "2k" : scale, fixedRatio) } : generationConfig;
+                const scale = inferMediaScale(generationConfig.size, generationConfig.imageScale);
+                const resolvedScale = scale === "auto" ? "2k" : scale;
+                const imageConfig = fixedRatio ? { ...generationConfig, size: computeMediaSize(resolvedScale, fixedRatio), imageScale: resolvedScale } : generationConfig;
                 const context = buildNodeGenerationContext(nodeId, nodesRef.current, connectionsRef.current, fullPrompt, commandContext.scope);
                 setRunningNodeId(nodeId);
                 const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), context.signal);
                 generationRequestsRef.current.get(nodeId)!.mediaTarget = { type: sourceNode.type, revision: session.getSnapshot().revision };
                 let accepted = false;
                 try {
+                    clearNodeErrorDebug(projectId, nodeId);
                     await commitCanvas([{ type: "update_node", id: nodeId, metadata: { mediaKind: "image", prompt: scene, status: NODE_STATUS_LOADING, errorDetails: undefined } }]);
                     const refs = context.referenceImages.filter((image) => image.id !== nodeId);
                     const options = task.options(nodeId, nodeId, controller.signal);
@@ -400,6 +413,16 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 } catch (error) {
                     if (!accepted && !controller.signal.aborted && !isGenerationCanceled(error) && getNodeDefinition(sourceNode.type) === definition) {
                         const errorDetails = generationErrorMessage(error);
+                        recordNodeErrorDebug({
+                            projectId,
+                            nodeId,
+                            pluginId: "builtin",
+                            commandId: "builtin:node-generate",
+                            action: "generate-image",
+                            displayedError: errorDetails,
+                            error,
+                            request: { mode, prompt: scene, model: imageConfig.model, size: imageConfig.size },
+                        });
                         setGenerationNodes((prev) => prev.map((node) => (node.id === nodeId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, errorDetails } } : node)));
                     }
                     throw error;
@@ -423,6 +446,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
             setRunningNodeId(nodeId);
             const controller = startGenerationRequest(nodeId, nodeId, nodeId, new AbortController(), sourceResource ? AbortSignal.any([generationContext.signal, sourceResource.signal]) : generationContext.signal);
             const begin = (metadata: CanvasNodeMetadata) => {
+                clearNodeErrorDebug(projectId, rootId);
                 const changes = { status: NODE_STATUS_LOADING, errorDetails: undefined, tasks: undefined, prompt: effectivePrompt, composerContent: prompt, ...metadata };
                 if (rootId === nodeId) {
                     commitCanvas([{ type: "update_node", id: nodeId, metadata: changes }]);
@@ -436,6 +460,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 controller.signal.throwIfAborted();
             };
             let resultAccepted = false;
+            let nodeErrorRecorded = false;
             try {
                 if (!effectivePrompt && (mode === "audio" || mode === "text" && !generationContext.referenceImages.length)) throw new PluginError("PLUGIN_OPERATION_FAILED");
                 if (mode === "image") {
@@ -472,6 +497,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
 
                     let hasFailure = false;
                     let firstError = "";
+                    let firstRawError: unknown;
                     const completed = await Promise.allSettled(
                         imageIds.map(async (imageId) => {
                             const slot = new AbortController();
@@ -521,8 +547,22 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                                 if (accepted) throw error;
                                 if (signal.aborted || isGenerationCanceled(error)) return false;
                                 const errorDetails = generationErrorMessage(error);
-                                if (!firstError) firstError = errorDetails;
+                                if (!firstError) {
+                                    firstError = errorDetails;
+                                    firstRawError = error;
+                                }
                                 hasFailure = true;
+                                recordNodeErrorDebug({
+                                    projectId,
+                                    nodeId: rootId,
+                                    slotId: imageId,
+                                    pluginId: "builtin",
+                                    commandId: "builtin:node-generate",
+                                    action: generationType === "edit" ? "generate-image-edit" : "generate-image",
+                                    displayedError: errorDetails,
+                                    error,
+                                    request: { mode, generationType, prompt: effectivePrompt, model: generationConfig.model, size: generationConfig.size, quality: generationConfig.quality, count, referenceCount: referenceImages.length },
+                                });
                                 setGenerationNodes((prev) => prev.map((node) => (node.id === rootId ? { ...node, metadata: { ...node.metadata, images: node.metadata?.images?.map((image) => (image.id === imageId ? { ...image, status: NODE_STATUS_ERROR, errorDetails } : image)) } } : node)));
                             } finally { release(); task.finish(rootId, signal); }
                             return false;
@@ -531,6 +571,18 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                     controller.signal.throwIfAborted();
                     const failedReceipt = completed.find((result) => result.status === "rejected");
                     if (!resultAccepted && !hasFailure) throw failedReceipt?.reason ?? new PluginError("PLUGIN_INACTIVE");
+                    if (!resultAccepted && firstRawError !== undefined) {
+                        recordNodeErrorDebug({
+                            projectId,
+                            nodeId: rootId,
+                            pluginId: "builtin",
+                            commandId: "builtin:node-generate",
+                            action: generationType === "edit" ? "generate-image-edit" : "generate-image",
+                            displayedError: firstError || "全部图片生成失败",
+                            error: firstRawError,
+                            request: { mode, generationType, prompt: effectivePrompt, model: generationConfig.model, size: generationConfig.size, quality: generationConfig.quality, count, referenceCount: referenceImages.length },
+                        });
+                    }
                     setGenerationNodes((prev) =>
                         prev.map((node) =>
                             node.id === rootId
@@ -539,8 +591,11 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                         ),
                     );
                     if (failedReceipt) throw failedReceipt.reason;
-                    if (hasFailure) toast.error(resultAccepted ? "部分图片生成失败" : firstError || "生成失败", workbenchMessageOptions.error);
-                    if (!resultAccepted) throw new PluginError("PLUGIN_OPERATION_FAILED");
+                    if (hasFailure && resultAccepted) toast.error("部分图片生成失败", workbenchMessageOptions.error);
+                    if (!resultAccepted) {
+                        nodeErrorRecorded = true;
+                        throw new PluginError("PLUGIN_OPERATION_FAILED", firstRawError !== undefined ? { cause: firstRawError } : undefined);
+                    }
                     return;
                 }
 
@@ -567,6 +622,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                     texts: textIds.map((id) => ({ id, status: NODE_STATUS_LOADING, content: "" })), primaryTextId: textIds[0],
                 });
                 setDialogNodeId(nodeId);
+                let firstTextRawError: unknown;
                 const results = await Promise.all(
                     textIds.map(async (textId): Promise<CanvasNodeText | null> => {
                         let streamed = "";
@@ -615,6 +671,18 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                         } catch (error) {
                             if (controller.signal.aborted || isGenerationCanceled(error)) return null;
                             const errorDetails = generationErrorMessage(error);
+                            if (firstTextRawError === undefined) firstTextRawError = error;
+                            recordNodeErrorDebug({
+                                projectId,
+                                nodeId: rootId,
+                                slotId: textId,
+                                pluginId: "builtin",
+                                commandId: "builtin:node-generate",
+                                action: "generate-text",
+                                displayedError: errorDetails,
+                                error,
+                                request: { mode, prompt: effectivePrompt, model: generationConfig.model, count: textCount },
+                            });
                             setGenerationNodes((prev) => prev.map((node) => (node.id === rootId ? { ...node, metadata: { ...node.metadata, texts: node.metadata?.texts?.map((item) => (item.id === textId ? { ...item, status: NODE_STATUS_ERROR, errorDetails } : item)) } } : node)));
                             return { id: textId, status: NODE_STATUS_ERROR, content: "", errorDetails } satisfies CanvasNodeText;
                         }
@@ -624,8 +692,9 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 const completedTexts = results.flatMap((item) => (item?.status === NODE_STATUS_SUCCESS ? [item] : []));
                 const failedTexts = results.filter((item) => item?.status === NODE_STATUS_ERROR);
                 const firstText = completedTexts[0];
+                const textError = failedTexts[0]?.errorDetails || "生成失败";
                 if (completedTexts.length <= 1) setExpandedBatchNodeIds((current) => new Set([...current].filter((id) => id !== rootId)));
-                if (failedTexts.length) toast.error(firstText ? "部分文本生成失败" : failedTexts[0]?.errorDetails || "生成失败", workbenchMessageOptions.error);
+                if (failedTexts.length && firstText) toast.error("部分文本生成失败", workbenchMessageOptions.error);
                 setGenerationNodes((prev) =>
                     prev.map((node) => {
                         if (node.id === rootId) {
@@ -638,22 +707,64 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                                     texts: models.tasks ? node.metadata?.texts : completedTexts,
                                     primaryTextId: primaryText?.id,
                                     status: primaryText ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR,
-                                    errorDetails: primaryText ? undefined : "生成失败",
+                                    errorDetails: primaryText ? undefined : textError,
                                 },
                             };
                         }
                         return node;
                     }),
                 );
-                if (!firstText) throw new PluginError("PLUGIN_OPERATION_FAILED");
+                if (!firstText && firstTextRawError !== undefined) {
+                    recordNodeErrorDebug({
+                        projectId,
+                        nodeId: rootId,
+                        pluginId: "builtin",
+                        commandId: "builtin:node-generate",
+                        action: "generate-text",
+                        displayedError: textError,
+                        error: firstTextRawError,
+                        request: { mode, prompt: effectivePrompt, model: generationConfig.model, count: textCount },
+                    });
+                }
+                if (!firstText) {
+                    nodeErrorRecorded = true;
+                    throw new PluginError("PLUGIN_OPERATION_FAILED", firstTextRawError !== undefined ? { cause: firstTextRawError } : undefined);
+                }
             } catch (error) {
                 if (webVideoSubmissionId) {
+                    const stillPendingSubmission =
+                        session.getSnapshot().nodes.find((node) => node.id === rootId)?.metadata?.webVideoSubmissionId === webVideoSubmissionId;
+                    if (stillPendingSubmission && !resultAccepted && !controller.signal.aborted && !session.signal.aborted && !isGenerationCanceled(error) && !nodeErrorRecorded) {
+                        const errorDetails = generationErrorMessage(error);
+                        recordNodeErrorDebug({
+                            projectId,
+                            nodeId: rootId,
+                            pluginId: "builtin",
+                            commandId: "builtin:node-generate",
+                            action: "generate-video",
+                            displayedError: errorDetails,
+                            error,
+                            request: { mode, prompt: effectivePrompt, model: generationConfig.model, size: generationConfig.size },
+                        });
+                    }
                     releaseWebSubmission(rootId, webVideoSubmissionId);
                     throw error;
                 }
                 if (resultAccepted || controller.signal.aborted || isGenerationCanceled(error)) throw error;
-                const errorDetails = generationErrorMessage(error);
-                setGenerationNodes((prev) => prev.map((node) => node.id === rootId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, errorDetails } } : node));
+                if (!nodeErrorRecorded) {
+                    const errorDetails = generationErrorMessage(error);
+                    recordNodeErrorDebug({
+                        projectId,
+                        nodeId: rootId,
+                        pluginId: "builtin",
+                        commandId: "builtin:node-generate",
+                        action: `generate-${mode}`,
+                        displayedError: errorDetails,
+                        error,
+                        request: { mode, prompt: effectivePrompt, model: generationConfig.model, size: generationConfig.size },
+                    });
+                    setGenerationNodes((prev) => prev.map((node) => node.id === rootId ? { ...node, metadata: { ...node.metadata, status: NODE_STATUS_ERROR, errorDetails } } : node));
+                }
                 throw error;
             } finally {
                 if (rootId !== nodeId) finishGenerationRequest(rootId, controller);
@@ -671,9 +782,10 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                 if (generationRequestsRef.current.has(node.id)) throw new PluginError("PLUGIN_INACTIVE");
                 const controller = startGenerationRequest(node.id, retryTarget.bindings[0].sourceId, node.id);
                 try {
-                    const restored = await task.restore({ ...node, metadata: { ...node.metadata, tasks: retryTarget.bindings } }, controller, true);
+                    clearNodeErrorDebug(projectId, node.id, imageId);
+                    const { restored, error: lastError } = await task.restore({ ...node, metadata: { ...node.metadata, tasks: retryTarget.bindings } }, controller, true);
                     controller.signal.throwIfAborted();
-                    if (!restored) throw new PluginError("PLUGIN_OPERATION_FAILED");
+                    if (!restored) throw new PluginError("PLUGIN_OPERATION_FAILED", lastError !== undefined ? { cause: lastError } : undefined);
                 } finally { finishGenerationRequest(node.id, controller); }
                 return;
             }
@@ -696,6 +808,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                           model: savedImageMetadata.model || effectiveConfig.imageModel || effectiveConfig.model,
                           quality: savedImageMetadata.quality || effectiveConfig.quality,
                           size: savedImageMetadata.size || effectiveConfig.size,
+                          imageScale: resolveNodeImageScale(savedImageMetadata, effectiveConfig.imageScale),
                           background: savedImageMetadata.background ?? effectiveConfig.background,
                           count: "1",
                       }
@@ -728,6 +841,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
 
             let resultAccepted = false;
             try {
+                clearNodeErrorDebug(projectId, node.id, imageId);
                 commitCanvas([{ type: "update_node", id: node.id, metadata: { status: NODE_STATUS_LOADING, errorDetails: undefined, webVideoSubmissionId, images: node.metadata?.images?.map((image) => image.id === imageId ? { ...image, status: NODE_STATUS_LOADING, errorDetails: undefined } : image) } }]);
                 if (usesSavedEditReferences && !retryImages.length) throw new Error("参考图片已丢失，无法继续重试");
                 controller.signal.throwIfAborted();
@@ -786,6 +900,7 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                               imageEditMode: savedImageEditMode,
                               model: generationConfig.model,
                               size: generationConfig.size,
+                              imageScale: inferMediaScale(generationConfig.size || "auto", generationConfig.imageScale),
                               quality: generationConfig.quality,
                               ...(generationConfig.background ? { background: generationConfig.background } : {}),
                               count: savedImageMetadata?.count || 1,
@@ -813,13 +928,60 @@ export function useNodeGeneration(session: CanvasSession, { setDialogNodeId, cap
                     });
                 }, () => { resultAccepted = true; });
                 if (!applied) throw new PluginError("PLUGIN_INACTIVE");
+                if (imageId) clearNodeErrorDebug(projectId, node.id, imageId, { clearNodeLevel: true });
             } catch (error) {
                 if (webVideoSubmissionId) {
+                    const stillPendingSubmission =
+                        session.getSnapshot().nodes.find((item) => item.id === node.id)?.metadata?.webVideoSubmissionId === webVideoSubmissionId;
+                    if (stillPendingSubmission && !resultAccepted && !controller.signal.aborted && !session.signal.aborted && !isGenerationCanceled(error)) {
+                        const errorDetails = generationErrorMessage(error);
+                        recordNodeErrorDebug({
+                            projectId,
+                            nodeId: node.id,
+                            pluginId: "builtin",
+                            commandId: "builtin:node-retry",
+                            action: "retry-video",
+                            displayedError: errorDetails,
+                            error,
+                            request: {
+                                nodeType: node.type,
+                                prompt,
+                                model: generationConfig.model,
+                                size: generationConfig.size,
+                                quality: generationConfig.quality,
+                                useReferenceImages,
+                                referenceImageCount: retryImages.length,
+                            },
+                        });
+                    }
                     releaseWebSubmission(node.id, webVideoSubmissionId);
                     throw error;
                 }
                 if (resultAccepted || controller.signal.aborted || isGenerationCanceled(error)) throw error;
                 const errorDetails = generationErrorMessage(error);
+                const retryErrorRecord = {
+                    projectId,
+                    nodeId: node.id,
+                    pluginId: "builtin",
+                    commandId: "builtin:node-retry",
+                    action: `retry-${node.type}`,
+                    displayedError: errorDetails,
+                    error,
+                    request: {
+                        nodeType: node.type,
+                        prompt,
+                        model: generationConfig.model,
+                        size: generationConfig.size,
+                        quality: generationConfig.quality,
+                        useReferenceImages,
+                        referenceImageCount: retryImages.length,
+                    },
+                };
+                recordNodeErrorDebug({ ...retryErrorRecord, slotId: imageId });
+                const currentNode = session.getSnapshot().nodes.find((item) => item.id === node.id);
+                if (imageId && !(currentNode?.metadata?.storageKey || currentNode?.metadata?.content)) {
+                    recordNodeErrorDebug(retryErrorRecord);
+                }
                 setGenerationNodes((prev) =>
                     prev.map((item) =>
                         item.id === node.id

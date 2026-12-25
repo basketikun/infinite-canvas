@@ -6,26 +6,10 @@ import { models } from "./models/runtime";
 import type { ModelRequestOptions } from "./models/types";
 import type { AiTextMessage } from "@infinite-canvas/shared/model-execution";
 import { buildImageReferencePromptText } from "@workbench/lib/image-reference-prompt";
-import { imageSizePresets } from "@workbench/lib/media-size";
+import { computeMediaSize, findPresetRatio, inferMediaScale } from "@workbench/lib/media-size";
 import type { ReferenceImage } from "@workbench/types/image";
 
-const DEFAULT_IMAGE_SHORT_SIDE = 1024;
-const IMAGE_SIZE_STEP = 16;
 const IMAGE_MAX_RATIO = 3;
-
-/** Map a bare ratio such as "1:1" to an explicit pixel dimension like "1024x1024". */
-function resolveSize(ratio: string): string {
-    const parsedRatio = parseImageRatio(ratio);
-    const preset = imageSizePresets["1k"][ratio];
-    if (preset) return preset;
-    const isLandscape = parsedRatio.width >= parsedRatio.height;
-    const longRatio = isLandscape ? parsedRatio.width / parsedRatio.height : parsedRatio.height / parsedRatio.width;
-    const shortSide = DEFAULT_IMAGE_SHORT_SIDE;
-    const longSide = Math.round((shortSide * longRatio) / IMAGE_SIZE_STEP) * IMAGE_SIZE_STEP;
-    const width = isLandscape ? longSide : shortSide;
-    const height = isLandscape ? shortSide : longSide;
-    return `${width}x${height}`;
-}
 
 function parseRatioValue(value: string) {
     const parts = value.split(":");
@@ -48,14 +32,24 @@ function parseImageDimensions(value: string) {
     return { width: Number(match[1]), height: Number(match[2]) };
 }
 
-function resolveRequestSize(size: string) {
-    const value = size.trim();
-    if (!value || value.toLowerCase() === "auto") return undefined;
+export function resolveImageRequestParams(size: string, imageScale?: string): { size?: string; ratio?: string; resolution?: string } {
+    const value = String(size || "").trim();
+    const effectiveScale = inferMediaScale(value, imageScale);
+    const resolution = effectiveScale !== "auto" ? effectiveScale.toUpperCase() : undefined;
+    if (!value || value.toLowerCase() === "auto") {
+        return { size: undefined, ratio: undefined, resolution };
+    }
     const dimensions = parseImageDimensions(value);
     if (dimensions) {
-        return `${dimensions.width}x${dimensions.height}`;
+        const normalized = `${dimensions.width}x${dimensions.height}`;
+        const ratio = findPresetRatio(normalized) ?? `${dimensions.width}:${dimensions.height}`;
+        return { size: normalized, ratio, resolution };
     }
-    if (value.includes(":")) return resolveSize(value);
+    if (value.includes(":")) {
+        parseImageRatio(value);
+        const resolvedSize = effectiveScale !== "auto" ? computeMediaSize(effectiveScale, value) : undefined;
+        return { size: resolvedSize, ratio: value, resolution };
+    }
     throw new Error("图像尺寸格式不支持，请使用 auto、9:16 或 1024x1024");
 }
 
@@ -66,15 +60,13 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
 export async function requestGeneration(config: AiConfig, prompt: string, options?: ModelRequestOptions, references: ReferenceImage[] = []) {
     await Promise.all([callScriptsReady, channelWrites.flush()]);
     const requestConfig = resolveModelRequestConfig(config, config.model || config.imageModel);
-    const dimensions = parseImageDimensions(config.size);
-    const ratio = dimensions ? `${dimensions.width}:${dimensions.height}` : config.size === "auto" ? undefined : config.size;
-    const resolution = dimensions ? Object.keys(imageSizePresets).find((scale) => Object.values(imageSizePresets[scale]).includes(config.size))?.toUpperCase() : undefined;
+    const { size, ratio, resolution } = resolveImageRequestParams(config.size, config.imageScale);
     const result = await models.generateImages({
         call: requestConfig,
         prompt: config.systemPrompt ? `${config.systemPrompt}\n\n${prompt}` : prompt,
         images: references.map((image) => ({ url: image.url || image.dataUrl, storageKey: image.storageKey })),
         options: {
-            size: resolveRequestSize(config.size),
+            size,
             ratio,
             resolution,
             quality: config.quality,

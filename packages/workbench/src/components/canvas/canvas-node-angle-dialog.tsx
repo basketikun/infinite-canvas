@@ -7,7 +7,7 @@ import { CanvasDialog } from "./canvas-dialog";
 import { CanvasSegments } from "./canvas-segments";
 import { LoaderCircle, RotateCcw, WandSparkles } from "lucide-react";
 import type { ImageAngleParams } from "@infinite-canvas/plugin-sdk";
-import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
+import { getCommandErrorMessage } from "@workbench/lib/error-debug";
 import { hostActions } from "@workbench/lib/canvas/host-actions";
 import type { ImageNodeEditorProps } from "@workbench/components/canvas/use-image-node-edits";
 
@@ -32,7 +32,7 @@ export function CanvasNodeAngleDialog({ nodeId, scope, dataUrl, loadingPreview, 
     const confirm = async () => {
         setSubmitting(true);
         try { await hostActions.nodeGenerateImageAngle({ nodeId, params }, scope.signal); onClose(); }
-        catch (error) { if (!scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); }
+        catch (error) { if (!scope.signal.aborted) toast.error(getCommandErrorMessage(error), workbenchMessageOptions.error); }
         finally { if (!scope.signal.aborted) setSubmitting(false); }
     };
 

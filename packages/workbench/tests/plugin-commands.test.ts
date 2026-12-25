@@ -3,9 +3,12 @@ import { test, type TestContext } from "node:test";
 import localforage from "localforage";
 import { z } from "zod";
 import { defineCommand } from "@infinite-canvas/plugin-sdk";
-import { canvasApply, canvasUndo, canvasRedo, commands, canvasSession } from "@infinite-canvas/plugin-sdk/builtin";
+import { canvasApply, canvasUndo, canvasRedo, commands, canvasSession, nodeGenerate, nodeStop } from "@infinite-canvas/plugin-sdk/builtin";
 import { PluginScope } from "@infinite-canvas/plugin-sdk/scope";
 import { PluginError, type PluginPackage } from "@infinite-canvas/shared/plugins";
+import { ModelExecutionError } from "@infinite-canvas/shared/model-http";
+import { getCommandErrorMessage } from "../src/lib/error-debug";
+import { buildNodeErrorDebugText, getNodeErrorDebug, recordNodeErrorDebug, resetNodeErrorDebugStore } from "../src/lib/canvas/node-error-debug";
 import { createMemoryCollection, createMemoryStorage } from "./helpers/storage";
 import { initializeStorage } from "../src/services/storage/runtime";
 
@@ -15,7 +18,7 @@ const { CanvasSession } = await import("../src/lib/canvas/canvas-session");
 const { createCanvasStore, useCanvasStore } = await import("../src/stores/canvas/use-canvas-store");
 const { executeCommand } = await import("../src/lib/plugins/commands");
 const { activatePlugin, deactivatePlugin, getPluginContext, setPluginCanvas } = await import("../src/lib/plugins/runtime");
-const { workspaceBinding } = await import("../src/lib/plugins/registry");
+const { builtinPlugin, workspaceBinding } = await import("../src/lib/plugins/registry");
 const node = (id: string) => ({ id, type: "text", title: id, position: { x: 0, y: 0 }, width: 100, height: 100, metadata: {} });
 
 async function fixture() {
@@ -199,4 +202,105 @@ test("Agent 发现只绑定原项目和原命令，换代与停用不能交付�
     assert.equal(stopped, false);
     gate.resolve(); await Promise.all([running, stop]);
     assert.equal(count, 2);
+});
+
+test("节点命令抛出 ModelExecutionError 时保持 PLUGIN_OPERATION_FAILED 边界，并可解包真实错误与调试上下文", async (t) => {
+    resetNodeErrorDebugStore();
+    const { session, scope } = await fixture();
+    const failing = defineCommand({ id: "command-fixture:node-retry-fail", scope: "project", input: z.object({ nodeId: z.string() }), output: z.void() });
+    Object.assign(globalThis, { s5Command: failing, s5CommandPoint: commands, s5ModelError: () => new ModelExecutionError("MODEL_LIMITED", "Please retry later.") });
+    const ctx = await activate('export default { contributions: [{ point: globalThis.s5CommandPoint, id: globalThis.s5Command.id, value: { command: globalThis.s5Command, title: "模拟重试失败", run: async () => { throw globalThis.s5ModelError(); } } }] };', failing.id);
+    t.after(async () => {
+        await deactivatePlugin("command-fixture"); setPluginCanvas(null);
+        await session.close();
+        for (const key of ["s5Command", "s5CommandPoint", "s5ModelError"]) Reflect.deleteProperty(globalThis, key);
+    });
+    let caught: unknown;
+    try {
+        await ctx.commands.execute(failing, { nodeId: "one" }, { scope });
+    } catch (error) {
+        caught = error;
+    }
+    assert.ok(caught instanceof PluginError);
+    assert.equal(caught.code, "PLUGIN_OPERATION_FAILED");
+    assert.ok(caught.cause instanceof ModelExecutionError);
+    assert.equal(caught.cause.name, "ModelExecutionError");
+    assert.equal(getCommandErrorMessage(caught), "Please retry later.");
+
+    const report = JSON.parse(buildNodeErrorDebugText(session.getSnapshot().nodes[0], { projectId: session.projectId })) as Record<string, unknown>;
+    assert.equal((report.operation as Record<string, unknown>).commandId, "command-fixture:node-retry-fail");
+    assert.equal((report.error as Record<string, unknown>).name, "ModelExecutionError");
+    assert.equal((report.error as Record<string, unknown>).message, "Please retry later.");
+});
+
+test("跨节点生成失败不污染源节点，非生成内置命令失败不抹除已有生成错误", async (t) => {
+    resetNodeErrorDebugStore();
+    const { session, scope } = await fixture();
+    const targetError = new ModelExecutionError("MODEL_BUSY", "Target image node failed");
+    const existingSourceError = new ModelExecutionError("MODEL_LIMITED", "Original text node error");
+    const disposeGenerate = builtinPlugin.extensions.contribute(commands, {
+        id: nodeGenerate.id,
+        value: {
+            command: nodeGenerate,
+            title: "模拟跨节点生成",
+            run: async () => {
+                recordNodeErrorDebug({
+                    projectId: session.projectId,
+                    nodeId: "two",
+                    pluginId: "builtin",
+                    commandId: nodeGenerate.id,
+                    action: "generate-image",
+                    error: targetError,
+                });
+                throw new PluginError("PLUGIN_OPERATION_FAILED", { cause: targetError });
+            },
+        },
+    });
+    const disposeStop = builtinPlugin.extensions.contribute(commands, {
+        id: nodeStop.id,
+        value: {
+            command: nodeStop,
+            title: "模拟停止失败",
+            run: async () => {
+                throw new Error("stop ui failed");
+            },
+        },
+    });
+    t.after(async () => {
+        disposeGenerate();
+        disposeStop();
+        setPluginCanvas(null);
+        await session.close();
+    });
+
+    // 1. 文本节点 "one" 触发跨节点生图（mode: "image"），失败记在目标节点 "two"，不得污染源节点 "one"
+    await assert.rejects(
+        executeCommand(nodeGenerate, { nodeId: "one", mode: "image", prompt: "a cat" }, { scope, session }),
+        { code: "PLUGIN_OPERATION_FAILED" },
+    );
+    assert.equal(getNodeErrorDebug(session.projectId, "one"), undefined);
+    assert.equal(getNodeErrorDebug(session.projectId, "two")?.error, targetError);
+
+    // 2. 给 "one" 记录真实生成错误后，即使超过 10s，非生成内置命令 nodeStop 失败也不得覆盖它
+    recordNodeErrorDebug({
+        projectId: session.projectId,
+        nodeId: "one",
+        pluginId: "builtin",
+        commandId: nodeGenerate.id,
+        action: "generate-text",
+        error: existingSourceError,
+    });
+    const realNow = Date.now;
+    try {
+        const later = realNow() + 20_000;
+        Date.now = () => later;
+        await assert.rejects(
+            executeCommand(nodeStop, { nodeId: "one" }, { scope, session }),
+            { code: "PLUGIN_OPERATION_FAILED" },
+        );
+    } finally {
+        Date.now = realNow;
+    }
+    assert.equal(getNodeErrorDebug(session.projectId, "one")?.error, existingSourceError);
+    assert.equal(getNodeErrorDebug(session.projectId, "one")?.action, "generate-text");
 });
