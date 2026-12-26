@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
@@ -102,7 +104,9 @@ async function forward(req, res, target, scoped) {
 }
 
 export function createProxyServer(origin) {
-    if (!/^https?:\/\//.test(origin) || new URL(origin).origin !== origin) {
+    let parsed;
+    try { parsed = new URL(origin); } catch { /* Report invalid origins below. */ }
+    if (!parsed || !["http:", "https:"].includes(parsed.protocol) || parsed.origin !== origin) {
         throw new Error("请从画布「配置 → 本地代理」复制启动命令，指定网页来源，例如 --origin http://localhost:5173");
     }
     return createServer((req, res) => {
@@ -143,18 +147,20 @@ export function createProxyServer(origin) {
     });
 }
 
-const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) {
-    console.log(`${pkg.name} v${pkg.version}\n\nUsage: npx ${pkg.name}@latest --origin <web-origin> [--port 23210] [--host 127.0.0.1]`);
-    process.exit(0);
+if (process.argv[1] && process.argv[1] !== "-" && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const args = process.argv.slice(2);
+    if (args.includes("--help") || args.includes("-h")) {
+        console.log(`${pkg.name} v${pkg.version}\n\nUsage: npx ${pkg.name}@latest --origin <web-origin> [--port 23210] [--host 127.0.0.1]`);
+        process.exit(0);
+    }
+
+    const port = Number(readArg(args, "port", process.env.PORT || 23210));
+    const host = readArg(args, "host", process.env.HOST || "127.0.0.1");
+
+    const server = createProxyServer(readArg(args, "origin", ""));
+    server.listen(port, host, () => {
+        const address = `http://${host}:${server.address().port}`;
+        console.log(`${pkg.name} v${pkg.version} listening on ${address}`);
+        console.log(`Fill this address into Infinite Canvas → 配置 → 本地代理: ${address}`);
+    });
 }
-
-const port = Number(readArg(args, "port", process.env.PORT || 23210));
-const host = readArg(args, "host", process.env.HOST || "127.0.0.1");
-
-const server = createProxyServer(readArg(args, "origin", ""));
-server.listen(port, host, () => {
-    const address = `http://${host}:${server.address().port}`;
-    console.log(`${pkg.name} v${pkg.version} listening on ${address}`);
-    console.log(`Fill this address into Infinite Canvas → 配置 → 本地代理: ${address}`);
-});
