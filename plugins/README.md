@@ -4,6 +4,7 @@
 
 | 插件 | 用途 |
 | --- | --- |
+| [comfyui](./comfyui/GUIDE.md) | 导入本机 ComfyUI API 工作流，绑定上游文本并生成图片 |
 | [api-stats](./api-stats/) | 模型调用统计与调用详情 |
 | [themes](./themes/) | 工作台与画布主题、侧栏布局、自定义配色与导航入口 |
 | [multi-format-renderer](./multi-format-renderer/) | 多格式渲染器：HTML、Markdown、SVG 编辑与预览 |
