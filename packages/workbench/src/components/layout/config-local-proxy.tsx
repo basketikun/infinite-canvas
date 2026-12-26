@@ -85,7 +85,7 @@ export function ConfigLocalProxy({ signal }: { signal: AbortSignal }) {
 
 function localProxyCommand(proxyUrl: string) {
     // Pinned to @latest because npx otherwise reuses whatever version it already cached.
-    const command = `pnpm dlx ${LOCAL_PROXY_PACKAGE}@latest`;
+    const command = `pnpm dlx ${LOCAL_PROXY_PACKAGE}@latest --origin ${window.location.origin}`;
     try {
         const port = new URL(normalizeLocalProxyUrl(proxyUrl) || DEFAULT_LOCAL_PROXY_URL).port;
         return port && port !== new URL(DEFAULT_LOCAL_PROXY_URL).port ? `${command} --port ${port}` : command;
