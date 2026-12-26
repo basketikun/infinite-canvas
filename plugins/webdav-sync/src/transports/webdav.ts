@@ -36,7 +36,10 @@ function checkAuth(status: number) {
 
 // RFC 9110 §8.8.3：引号内是原样传回的 opaque-tag，逗号和反斜杠都可以是版本的一部分。
 function strongETag(value: string | null): string {
-    if (typeof value !== "string" || !/^"[\x21\x23-\x7e\x80-\xff]*"$/u.test(value)) throw new SyncTransportError("REVISION_UNAVAILABLE");
+    // 坚果云的 If-Match 要求原样回传无引号的版本标记。
+    if (typeof value !== "string" || !/^(?:"[\x21\x23-\x7e\x80-\xff]*"|[A-Za-z0-9_-]+)$/u.test(value)) {
+        throw new SyncTransportError("REVISION_UNAVAILABLE");
+    }
     return value;
 }
 

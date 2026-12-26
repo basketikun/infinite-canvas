@@ -93,8 +93,13 @@ test("清单创建和替换使用对应条件，旧版本与异常回执不重�
     assert.deepEqual(observed.at(-1), { none: undefined, match: read.revision, path: "/sync/canvas/manifest.json" });
     await assert.rejects(driver.publishManifest(path, initial, read.revision), { code: "REMOTE_CONFLICT" });
     assert.equal(body, "新版");
+    revision = "byisEOQfDlRIzQvkuLW5uA";
+    const nutstore = await driver.readManifest(path);
+    assert.equal(nutstore?.revision, revision);
+    await driver.publishManifest(path, update, nutstore.revision);
+    assert.equal(observed.at(-1)?.match, "byisEOQfDlRIzQvkuLW5uA");
     const before = observed.length;
-    for (const invalid of ["*", 'W/"weak"', '"x"\n', undefined]) {
+    for (const invalid of ["*", "a,b", "a b", "", 'W/"weak"', '"x"\n', undefined]) {
         await assert.rejects(driver.publishManifest(path, update, invalid as string), { code: "REVISION_UNAVAILABLE" });
     }
     assert.equal(observed.length, before);
