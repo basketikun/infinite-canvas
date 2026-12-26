@@ -42,6 +42,7 @@ test("清单只用同一份完整 GET 的强 ETag；不完整、缺失标记与�
         assert.equal(await snapshot.blob.text(), "同次响应的正文");
     }
     const failures: [number, Record<string, string>, string][] = [
+        ...["*", "a,b", "a b", "", "W/weak"].map((ETag): [number, Record<string, string>, string] => [200, { ETag }, "REVISION_UNAVAILABLE"]),
         [200, {}, "REVISION_UNAVAILABLE"], [200, { ETag: 'W/"weak"' }, "REVISION_UNAVAILABLE"],
         [200, { ETag: '"space inside"' }, "REVISION_UNAVAILABLE"], [200, { ETag: '"a", "b"' }, "REVISION_UNAVAILABLE"],
         [206, { ETag: '"strong"' }, "REVISION_UNAVAILABLE"], [304, { ETag: '"strong"' }, "REVISION_UNAVAILABLE"],
@@ -93,11 +94,12 @@ test("清单创建和替换使用对应条件，旧版本与异常回执不重�
     assert.deepEqual(observed.at(-1), { none: undefined, match: read.revision, path: "/sync/canvas/manifest.json" });
     await assert.rejects(driver.publishManifest(path, initial, read.revision), { code: "REMOTE_CONFLICT" });
     assert.equal(body, "新版");
-    revision = "byisEOQfDlRIzQvkuLW5uA";
+    revision = "byisEOQfDlRIzQvkuLW5_-";
     const nutstore = await driver.readManifest(path);
     assert.equal(nutstore?.revision, revision);
     await driver.publishManifest(path, update, nutstore.revision);
-    assert.equal(observed.at(-1)?.match, "byisEOQfDlRIzQvkuLW5uA");
+    assert.equal(observed.at(-1)?.match, nutstore.revision);
+    await assert.rejects(driver.publishManifest(path, initial, nutstore.revision), { code: "REMOTE_CONFLICT" });
     const before = observed.length;
     for (const invalid of ["*", "a,b", "a b", "", 'W/"weak"', '"x"\n', undefined]) {
         await assert.rejects(driver.publishManifest(path, update, invalid as string), { code: "REVISION_UNAVAILABLE" });
