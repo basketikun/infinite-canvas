@@ -1,12 +1,13 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
 import { FileCode, LoaderCircle, Play, Square, Upload, Workflow as WorkflowIcon, X } from "lucide-react";
-import type { CanvasDocumentOp, CanvasNodeContentProps, CanvasNodeContext, CanvasNodeDefinition, CanvasNodePanelProps, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
+import type { CanvasDocumentOp, CanvasNodeContentProps, CanvasNodeContext, CanvasNodeDefinition, CanvasNodePanelProps, PluginCanvas, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { Label } from "@infinite-canvas/plugin-sdk/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@infinite-canvas/plugin-sdk/ui/select";
 import { Switch } from "@infinite-canvas/plugin-sdk/ui/switch";
 import { Textarea } from "@infinite-canvas/plugin-sdk/ui/textarea";
+import { plugin, subscribe as subscribeTasks, taskFor, track } from "../setup";
 import { fields, parseWorkflow, runWorkflow } from "../workflow";
 
 const MANUAL = "__manual__";
@@ -75,9 +76,9 @@ function nextPosition(nodes: Rect[], x: number, y: number, width: number, height
     return { x, y: top };
 }
 
-async function addImageNodes(ctx: CanvasNodeContext, images: StoredImage[], signal: AbortSignal) {
-    const snapshot = ctx.getSnapshot();
-    const origin = snapshot.nodes.find(node => node.id === ctx.node.id) ?? ctx.node;
+async function addImageNodes(canvas: PluginCanvas, nodeId: string, fallback: ReadonlyCanvasNode, images: StoredImage[], signal: AbortSignal) {
+    const snapshot = canvas.getSnapshot();
+    const origin = snapshot.nodes.find(node => node.id === nodeId) ?? fallback;
     const occupied: Rect[] = snapshot.nodes.map(node => ({ x: node.position.x, y: node.position.y, width: node.width, height: node.height }));
     const ids: string[] = [];
     const ops: CanvasDocumentOp[] = images.map((image, index) => {
@@ -106,7 +107,7 @@ async function addImageNodes(ctx: CanvasNodeContext, images: StoredImage[], sign
             },
         };
     });
-    await ctx.transact(ops, { signal, selection: { nodeIds: ids, connectionId: null } });
+    await canvas.transact(ops, { signal, selection: { nodeIds: ids, connectionId: null } });
 }
 
 type FieldRowProps = {
@@ -170,15 +171,12 @@ function FieldRow({ ctx, field, running, override, binding, upstreamOptions, bou
 
 function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
     const snapshot = useSyncExternalStore(ctx.subscribe, ctx.getSnapshot);
-    const [workflowText, setWorkflowText] = useState(() => readString(ctx.node.metadata?.workflowText));
-    const [overrides, setOverrides] = useState<TextMap>(() => readTextMap(ctx.node.metadata?.overrides));
-    const [bindings, setBindings] = useState<TextMap>(() => readTextMap(ctx.node.metadata?.bindings));
-    const workflowRef = useRef(workflowText);
-    const overridesRef = useRef(overrides);
-    const bindingsRef = useRef(bindings);
-    const [running, setRunning] = useState(false);
-    const runningRef = useRef(false);
-    const abortRef = useRef<AbortController | null>(null);
+    const node = useMemo(() => snapshot.nodes.find(item => item.id === ctx.node.id) ?? ctx.node, [snapshot.nodes, ctx.node]);
+    const workflowText = readString(node.metadata?.workflowText);
+    const overrides = useMemo(() => readTextMap(node.metadata?.overrides), [node.metadata?.overrides]);
+    const bindings = useMemo(() => readTextMap(node.metadata?.bindings), [node.metadata?.bindings]);
+    const taskKey = useMemo(() => `${plugin.canvas().projectId}:${ctx.node.id}`, [ctx.node.id]);
+    const running = useSyncExternalStore(subscribeTasks, () => Boolean(taskFor(taskKey)));
     const [importing, setImporting] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
@@ -219,7 +217,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
     async function importFile(event: ChangeEvent<HTMLInputElement>) {
         const file = event.target.files?.[0];
         event.target.value = "";
-        if (!file || runningRef.current || importing) return;
+        if (!file || taskFor(taskKey) || importing) return;
         setImporting(true);
         setError("");
         setNotice("");
@@ -232,12 +230,6 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
                 setError(parseErrorText(cause));
                 return;
             }
-            workflowRef.current = text;
-            overridesRef.current = {};
-            bindingsRef.current = {};
-            setWorkflowText(text);
-            setOverrides({});
-            setBindings({});
             try {
                 await ctx.updateMetadata({ workflowText: text, overrides: {}, bindings: {} });
                 if (!ctx.scope.signal.aborted) setNotice("已导入工作流。");
@@ -258,33 +250,31 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
     }
 
     function changeOverride(fieldId: string, value: string) {
-        const next = { ...overridesRef.current, [fieldId]: value };
-        overridesRef.current = next;
-        setOverrides(next);
+        const next = { ...overrides, [fieldId]: value };
         setError("");
         setNotice("");
         save({ overrides: next });
     }
 
     function changeBinding(fieldId: string, value: string) {
-        const next = { ...bindingsRef.current };
+        const next = { ...bindings };
         if (value === MANUAL) delete next[fieldId];
         else next[fieldId] = value;
-        bindingsRef.current = next;
-        setBindings(next);
         setError("");
         setNotice("");
         save({ bindings: next });
     }
 
     async function run() {
-        if (runningRef.current || ctx.scope.signal.aborted) return;
+        if (taskFor(taskKey) || ctx.scope.signal.aborted) return;
         setError("");
         setNotice("");
+        const canvas = plugin.canvas();
+        const latest = canvas.getSnapshot().nodes.find(item => item.id === ctx.node.id) ?? node;
         let workflow: ReturnType<typeof parseWorkflow>;
         let list: Field[];
         try {
-            workflow = parseWorkflow(workflowRef.current);
+            workflow = parseWorkflow(readString(latest.metadata?.workflowText));
             list = fields(workflow);
         } catch (cause) {
             setError(parseErrorText(cause));
@@ -292,16 +282,14 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         }
         let values: TextMap;
         try {
-            values = resolveValues(list, overridesRef.current, bindingsRef.current, ctx.getUpstream());
+            values = resolveValues(list, readTextMap(latest.metadata?.overrides), readTextMap(latest.metadata?.bindings), ctx.getUpstream());
         } catch (cause) {
             setError(runErrorText(cause));
             return;
         }
         const controller = new AbortController();
-        const signal = AbortSignal.any([controller.signal, ctx.scope.signal]);
-        abortRef.current = controller;
-        runningRef.current = true;
-        setRunning(true);
+        const signal = AbortSignal.any([controller.signal, canvas.signal]);
+        const release = track(taskKey, controller);
         try {
             const blobs = await runWorkflow(workflow, values, signal);
             signal.throwIfAborted();
@@ -311,7 +299,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
                 stored.push(await ctx.images.store(blob, signal));
             }
             signal.throwIfAborted();
-            await addImageNodes(ctx, stored, signal);
+            await addImageNodes(canvas, ctx.node.id, latest, stored, signal);
             if (!ctx.scope.signal.aborted) setNotice(`已添加 ${stored.length} 张图片到画布。`);
         } catch (cause) {
             if (!signal.aborted) {
@@ -321,11 +309,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
                 setNotice("已停止等待。");
             }
         } finally {
-            if (abortRef.current === controller) {
-                abortRef.current = null;
-                runningRef.current = false;
-                if (!ctx.scope.signal.aborted) setRunning(false);
-            }
+            release();
         }
     }
 
@@ -386,7 +370,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
                 {running && <LoaderCircle className="mr-1 inline size-3.5 animate-spin" aria-hidden />}
                 {status}
             </span>
-            <Button type="button" variant="ghost" size="sm" className="shrink-0" disabled={!running && (!workflowText.trim() || importing || Boolean(parsed.error))} aria-label={running ? "停止等待" : "运行工作流"} onClick={() => running ? abortRef.current?.abort() : void run()}>
+            <Button type="button" variant="ghost" size="sm" className="shrink-0" disabled={!running && (!workflowText.trim() || importing || Boolean(parsed.error))} aria-label={running ? "停止等待" : "运行工作流"} onClick={() => running ? taskFor(taskKey)?.abort() : void run()}>
                 {running ? <Square className="size-3.5" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
                 {running ? "停止等待" : "运行"}
             </Button>
