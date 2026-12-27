@@ -1,4 +1,4 @@
-import type { PluginContext } from "@infinite-canvas/plugin-sdk";
+import type { PluginCanvas, PluginContext } from "@infinite-canvas/plugin-sdk";
 
 export let plugin: PluginContext;
 const tasks = new Map<string, AbortController>();
@@ -22,10 +22,15 @@ export function taskFor(key: string) {
     return tasks.get(key);
 }
 
-export function track(key: string, controller: AbortController) {
+export function track(canvas: PluginCanvas, nodeId: string, controller: AbortController) {
+    const key = JSON.stringify([canvas.projectId, nodeId]);
+    const unsubscribe = canvas.subscribe(() => {
+        if (!canvas.getNodes().some(node => node.id === nodeId && node.type === "comfyui:workflow")) controller.abort();
+    });
     tasks.set(key, controller);
     for (const notify of listeners) notify();
     return () => {
+        unsubscribe();
         if (tasks.get(key) !== controller) return;
         tasks.delete(key);
         for (const notify of listeners) notify();

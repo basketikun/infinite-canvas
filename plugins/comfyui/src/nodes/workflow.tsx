@@ -76,9 +76,10 @@ function nextPosition(nodes: Rect[], x: number, y: number, width: number, height
     return { x, y: top };
 }
 
-async function addImageNodes(canvas: PluginCanvas, nodeId: string, fallback: ReadonlyCanvasNode, images: StoredImage[], signal: AbortSignal) {
+async function addImageNodes(canvas: PluginCanvas, nodeId: string, images: StoredImage[], signal: AbortSignal) {
     const snapshot = canvas.getSnapshot();
-    const origin = snapshot.nodes.find(node => node.id === nodeId) ?? fallback;
+    const origin = snapshot.nodes.find(node => node.id === nodeId && node.type === "comfyui:workflow");
+    if (!origin) return;
     const occupied: Rect[] = snapshot.nodes.map(node => ({ x: node.position.x, y: node.position.y, width: node.width, height: node.height }));
     const ids: string[] = [];
     const ops: CanvasDocumentOp[] = images.map((image, index) => {
@@ -175,7 +176,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
     const workflowText = readString(node.metadata?.workflowText);
     const overrides = useMemo(() => readTextMap(node.metadata?.overrides), [node.metadata?.overrides]);
     const bindings = useMemo(() => readTextMap(node.metadata?.bindings), [node.metadata?.bindings]);
-    const taskKey = useMemo(() => `${plugin.canvas().projectId}:${ctx.node.id}`, [ctx.node.id]);
+    const taskKey = JSON.stringify([ctx.scope.projectId, ctx.node.id]);
     const running = useSyncExternalStore(subscribeTasks, () => Boolean(taskFor(taskKey)));
     const [importing, setImporting] = useState(false);
     const [error, setError] = useState("");
@@ -270,7 +271,8 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         setError("");
         setNotice("");
         const canvas = plugin.canvas();
-        const latest = canvas.getSnapshot().nodes.find(item => item.id === ctx.node.id) ?? node;
+        const latest = canvas.getSnapshot().nodes.find(item => item.id === ctx.node.id && item.type === ctx.node.type);
+        if (!latest || canvas.projectId !== ctx.scope.projectId) return;
         let workflow: ReturnType<typeof parseWorkflow>;
         let list: Field[];
         try {
@@ -289,17 +291,17 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         }
         const controller = new AbortController();
         const signal = AbortSignal.any([controller.signal, canvas.signal]);
-        const release = track(taskKey, controller);
+        const release = track(canvas, ctx.node.id, controller);
         try {
             const blobs = await runWorkflow(workflow, values, signal);
             signal.throwIfAborted();
             const stored: StoredImage[] = [];
             for (const blob of blobs) {
                 signal.throwIfAborted();
-                stored.push(await ctx.images.store(blob, signal));
+                stored.push(await plugin.images.store(blob, signal));
             }
             signal.throwIfAborted();
-            await addImageNodes(canvas, ctx.node.id, latest, stored, signal);
+            await addImageNodes(canvas, ctx.node.id, stored, signal);
             if (!ctx.scope.signal.aborted) setNotice(`已添加 ${stored.length} 张图片到画布。`);
         } catch (cause) {
             if (!signal.aborted) {
@@ -379,11 +381,13 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
 }
 
 function WorkflowContent({ ctx }: CanvasNodeContentProps) {
+    const key = JSON.stringify([ctx.scope.projectId, ctx.node.id]);
+    const running = useSyncExternalStore(subscribeTasks, () => Boolean(taskFor(key)));
     const imported = Boolean(readString(ctx.node.metadata?.workflowText).trim());
     const bound = Object.keys(readTextMap(ctx.node.metadata?.bindings)).length;
     return <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center" style={{ color: ctx.theme.node.text }}>
         <WorkflowIcon size={26} aria-hidden style={{ color: ctx.theme.node.muted }} />
-        <p className="text-sm font-medium">ComfyUI 工作流</p>
+        <p className="text-sm font-medium">{running ? "ComfyUI 运行中" : "ComfyUI 工作流"}</p>
         <p className="text-xs" style={{ color: ctx.theme.node.muted }}>
             {imported ? `已导入工作流${bound ? ` · ${bound} 个字段取自上游` : ""} · 点击配置并运行` : "点击导入 API JSON"}
         </p>
