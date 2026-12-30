@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@infinite-canvas/plugin-sdk/ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@infinite-canvas/plugin-sdk/ui/tooltip";
-import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Menu, PanelLeftOpen } from "lucide-react";
 import type { PluginContext } from "@infinite-canvas/plugin-sdk";
 import type { ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
 import { applicationActions } from "@infinite-canvas/plugin-sdk/builtin";
@@ -26,7 +26,7 @@ export function registerBuiltinCanvasLeadingActions() {
                 if (target.region !== "canvas-leading") return [...items];
                 const canvasScope = target.canvasScope!;
                 return [
-                    { id: "builtin:side-panel", type: "content", title: "画布面板", content: <CanvasSidePanelAction ctx={ctx} canvasScope={canvasScope} /> },
+                    { id: "builtin:side-panel", type: "content", title: "画布面板", content: <CanvasSidePanelAction /> },
                     { id: "builtin:project-menu", type: "content", title: "画布菜单", content: <CanvasProjectMenu ctx={ctx} canvasScope={canvasScope} /> },
                     { id: "builtin:project-title", type: "content", title: "画布名称与保存状态", content: <CanvasProjectTitle ctx={ctx} canvasScope={canvasScope} /> },
                     ...items,
@@ -36,25 +36,23 @@ export function registerBuiltinCanvasLeadingActions() {
     });
 }
 
-function CanvasSidePanelAction({ ctx, canvasScope }: CanvasActionProps) {
+function CanvasSidePanelAction() {
     const open = useCanvasSidePanelStore((state) => state.panelOpen);
+    const openPanel = useCanvasSidePanelStore((state) => state.openPanel);
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
+    if (open) return null;
     return <TooltipProvider delayDuration={200} skipDelayDuration={0}><Tooltip><TooltipTrigger asChild>
         <button
             type="button"
-            onClick={() => {
-                const panel = useCanvasSidePanelStore.getState();
-                if (panel.panelOpen) panel.closePanel();
-                else panel.openPanel();
-            }}
-            aria-label={open ? "收起面板" : "展开面板"}
+            onClick={openPanel}
+            aria-label="展开面板"
             data-canvas-side-panel-toggle
             className="grid size-7 shrink-0 place-items-center rounded-full transition hover:bg-black/5 dark:hover:bg-white/10"
             style={{ color: theme.node.text }}
         >
-            {open ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+            <PanelLeftOpen className="size-4" />
         </button>
-    </TooltipTrigger><TooltipContent side="bottom">{open ? "收起面板" : "展开面板"}</TooltipContent></Tooltip></TooltipProvider>;
+    </TooltipTrigger><TooltipContent side="bottom">展开面板</TooltipContent></Tooltip></TooltipProvider>;
 }
 
 function CanvasProjectMenu({ ctx, canvasScope }: CanvasActionProps) {

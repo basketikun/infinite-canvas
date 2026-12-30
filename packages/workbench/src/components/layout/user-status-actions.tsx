@@ -45,7 +45,7 @@ export function UserStatusActions({ showConfig = true, variant = "default", regi
                 catch (error) { event.preventDefault(); event.stopPropagation(); failed(error); }
             };
             const icon = item.type === "content" ? null : item.icon ?? <Puzzle className="size-4" />;
-            return <div key={`${entry.instanceId}:${item.id}`} data-application-action={item.id} className={region === "canvas-leading" && item.type === "content" ? "inline-flex min-w-7 items-center" : "inline-flex shrink-0 items-center"} onClickCapture={(event) => { guard(event); if (!event.defaultPrevented) onActionClick?.(item.id); }} onAuxClickCapture={guard}>
+            return <div key={`${entry.instanceId}:${item.id}`} data-application-action={item.id} className={region === "canvas-leading" && item.type === "content" ? "inline-flex min-w-7 items-center empty:hidden" : "inline-flex shrink-0 items-center"} onClickCapture={(event) => { guard(event); if (!event.defaultPrevented) onActionClick?.(item.id); }} onAuxClickCapture={guard}>
                 {item.type === "content" ? <PluginBoundary resetKey={ctx} pluginId={ctx.id} contributionId={`${entry.point}/${entry.id}/${item.id}`} callbackName="content">{item.content}</PluginBoundary> : item.type === "route" ? (
                     <Link to={item.to} className={applicationActionClassName} style={style} aria-label={item.title} title={item.title}>{icon}</Link>
                 ) : item.type === "external" ? (

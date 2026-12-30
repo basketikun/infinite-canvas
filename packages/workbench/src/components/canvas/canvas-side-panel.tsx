@@ -32,12 +32,13 @@ export function CanvasSidePanel({ view }: { view: CanvasViewController }) {
     const closePanel = useCanvasSidePanelStore((state) => state.closePanel);
     const [resizing, setResizing] = useState(false);
     const resizeCleanup = useRef<(() => void) | null>(null);
+    const closeButtonRef = useRef<HTMLButtonElement>(null);
     const wasPanelOpen = useRef(panelOpen);
     useEffect(() => {
-        if (wasPanelOpen.current && !panelOpen) {
-            document.querySelector<HTMLElement>("[data-canvas-side-panel-toggle]")?.focus({ preventScroll: true });
-        }
+        if (wasPanelOpen.current === panelOpen) return;
         wasPanelOpen.current = panelOpen;
+        const button = panelOpen ? closeButtonRef.current : document.querySelector<HTMLElement>("[data-canvas-side-panel-toggle]");
+        button?.focus({ preventScroll: true });
     }, [panelOpen]);
     const viewId = useId();
     usePluginStore((state) => state.revision);
@@ -97,7 +98,7 @@ export function CanvasSidePanel({ view }: { view: CanvasViewController }) {
     };
 
     if (!panelMounted) return null;
-    return <motion.div className="relative z-[60] flex h-full max-w-full shrink-0" initial={{ width: 0, opacity: 0 }} animate={{ width: panelOpen ? width + 1 : 0, opacity: panelOpen ? 1 : 0 }} transition={{ duration: resizing ? 0 : PANEL_MOTION_SECONDS, ease: PANEL_EASE }} style={{ overflow: "clip", pointerEvents: panelClosing ? "none" : undefined }}>
+    return <motion.div className="relative z-[60] flex max-w-full shrink-0 @max-[720px]:absolute @max-[720px]:bottom-0 @max-[720px]:left-0 @max-[720px]:top-16 @max-[200px]:top-0" inert={panelClosing} initial={{ width: 0, opacity: 0 }} animate={{ width: panelOpen ? width + 1 : 0, opacity: panelOpen ? 1 : 0 }} transition={{ duration: resizing ? 0 : PANEL_MOTION_SECONDS, ease: PANEL_EASE }} style={{ overflow: "clip", pointerEvents: panelClosing ? "none" : undefined }}>
         <motion.aside className="relative flex h-full max-w-full shrink-0 flex-col overflow-hidden border-r" initial={{ x: -48 }} animate={{ x: panelClosing ? -28 : 0 }} transition={{ duration: resizing ? 0 : PANEL_MOTION_SECONDS, ease: PANEL_EASE }} style={{ width, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }} data-canvas-no-zoom>
             <div className="flex items-center gap-2 px-4 pt-3.5">
                 <div className="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -106,7 +107,7 @@ export function CanvasSidePanel({ view }: { view: CanvasViewController }) {
                         {activeId === entry.id ? <motion.span layoutId="sidePanelTabIndicator" className="absolute inset-x-0 -bottom-px h-0.5 rounded-full" style={{ background: theme.toolbar.activeText }} transition={{ type: "spring", stiffness: 500, damping: 34 }} /> : null}
                     </button>)}
                 </div>
-                <button type="button" onClick={closePanel} aria-label="收起面板" title="收起面板" className="grid size-7 shrink-0 place-items-center rounded-full transition hover:bg-black/5 dark:hover:bg-white/10" style={{ color: theme.node.text }}>
+                <button ref={closeButtonRef} type="button" onClick={closePanel} aria-label="收起面板" title="收起面板" className="grid size-7 shrink-0 place-items-center rounded-full transition hover:bg-black/5 dark:hover:bg-white/10" style={{ color: theme.node.text }}>
                     <PanelLeftClose className="size-4" />
                 </button>
             </div>
