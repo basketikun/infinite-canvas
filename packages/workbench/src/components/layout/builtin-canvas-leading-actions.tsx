@@ -48,6 +48,7 @@ function CanvasSidePanelAction({ ctx, canvasScope }: CanvasActionProps) {
                 else panel.openPanel();
             }}
             aria-label={open ? "收起面板" : "展开面板"}
+            data-canvas-side-panel-toggle
             className="grid size-7 shrink-0 place-items-center rounded-full transition hover:bg-black/5 dark:hover:bg-white/10"
             style={{ color: theme.node.text }}
         >
@@ -128,7 +129,7 @@ function CanvasProjectTitle({ ctx, canvasScope }: CanvasActionProps) {
             style={{ color: theme.node.text }}
         /> : <button
             type="button"
-            className="max-w-[280px] truncate border-b border-dashed border-transparent text-left text-lg font-semibold tracking-normal transition hover:border-current"
+            className="min-w-0 max-w-[280px] truncate border-b border-dashed border-transparent text-left text-lg font-semibold tracking-normal transition hover:border-current"
             onDoubleClick={() => {
                 if (ctx.signal.aborted) return;
                 edit.current = { title: project.title, pending: false };
