@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="86 684.5 529 106" role="img" aria-label="APIHOT">
+<g transform="translate(86.8 685.2) scale(.4098) translate(-115 -100.6)">
+<defs>
+  <linearGradient id="stem" gradientUnits="userSpaceOnUse" x1="352" y1="102" x2="401" y2="328">
+    <stop stop-color="#ff6033"></stop><stop offset=".42" stop-color="#fb3431"></stop>
+    <stop offset=".78" stop-color="#c81041"></stop><stop offset="1" stop-color="#fa2351"></stop>
+  </linearGradient>
+  <linearGradient id="right" gradientUnits="userSpaceOnUse" x1="516" y1="247" x2="543" y2="334">
+    <stop stop-color="#cb0f47"></stop><stop offset=".35" stop-color="#eb1147"></stop><stop offset="1" stop-color="#ff4251"></stop>
+  </linearGradient>
+  <linearGradient id="leg" gradientUnits="userSpaceOnUse" x1="315" y1="102" x2="207" y2="281">
+    <stop stop-color="#ff7132"></stop><stop offset=".6" stop-color="#ff4536"></stop><stop offset="1" stop-color="#fa343f"></stop>
+  </linearGradient>
+  <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="153" y1="312" x2="577" y2="118">
+    <stop stop-color="#ff4241"></stop><stop offset=".5" stop-color="#ff7931"></stop><stop offset="1" stop-color="#ff3930"></stop>
+  </linearGradient>
+</defs>
+<path fill="url(#stem)" d="M317 146 344 100.6H364C386 100.6 394.8 112.6 389.4 135.5L339.8 341.2C337.4 351.5 332.4 354.7 322 354.7H280C269.8 354.7 265 350.1 267.5 340.5L317.1 146.6Z"></path>
+<path fill="url(#right)" d="M468 215 549 210 509.9 341.2C507.5 351.4 502.6 354.7 491.6 354.7H444.8C432.5 354.7 428.1 350 431.1 338.7Z"></path>
+<path fill="url(#leg)" d="M146.5 296 251.3 130.6Q270 100.6 304 100.6H345.8L238 271Z"></path>
+<path fill="url(#band)" d="M117 342 149 291.8C162 272.8 183 264.2 208 259.3L432.4 215C454.7 210.6 463.5 200 469.7 179.2L489.1 116.2C492.3 105.2 499.1 100.7 510.4 100.7H567C578.4 100.7 581.6 105.5 578.9 114.3L546.7 218C540.1 239.5 521.6 252.5 492.9 258.3L244.5 306.1C225 309.6 216.4 317.2 207 332.3L200.5 343C195.4 351.7 191 354.7 179.4 354.7H128C116.2 354.7 112.9 350.9 117 342Z"></path>
+</g>
+<g fill="#111827" transform="translate(309.3 707.95) scale(.85) translate(-170.6 -396.65)">
+<path fill-rule="evenodd" d="M170.6 464.5 196.1 398H212.9L238.5 464.5H221.3L216.8 451.4H191.8L187.3 464.5ZM196.5 438.4H212.2L204.45 415.6Z
+M243.8 398H271.3C287.7 398 297.8 407 297.8 421.1C297.8 435.7 287.5 444.8 270.8 444.8H259.5V464.5H243.8ZM259.5 411.7V431.4H270.3C277.7 431.4 281.9 427.8 281.9 421.3S277.5 411.7 270.3 411.7Z
+M305.9 398H321.8V464.5H305.9ZM333.5 398H349.3V423.5H376.6V398H392.4V464.5H376.6V438H349.3V464.5H333.5Z
+M400.67 431.25a35.23 34.57 0 1 0 70.46 0 35.23 34.57 0 1 0-70.46 0ZM416.74 431.25a19.16 19.95 0 1 0 38.32 0 19.16 19.95 0 1 0-38.32 0Z
+M472.8 398H529.3V412.2H508.95V464.5H493.2V412.2H472.8Z"></path>
+</g>
+</svg>

@@ -42,6 +42,14 @@
   </tr>
   <tr>
     <td width="190" align="center">
+      <a href="https://apihot.ai/r/qx1s3" target="_blank" rel="noopener noreferrer"><img src="assets/apihot.svg" width="163" alt="APIHot"></a>
+    </td>
+    <td>
+      <strong><a href="https://apihot.ai/r/qx1s3" target="_blank" rel="noopener noreferrer">APIHot</a>｜GPT 图片与视频生成 API</strong> 🎨 GPT Image 低至 $0.008/张，$1 约生成 125 张；Nano Banana 低至 $0.0076/张，$1 约生成 131 张。🎬 Seedance 2.6 Flash：720P：$0.077/秒，30 秒约 $2.3。🎬 Seedance 2.6：720P 无参考视频 $0.24/秒，30 秒约 $7.2。🎬 Seedance 2.5：720P 无参考视频 $0.20/秒，30 秒约 $6.1。🎬 HappyWan：720P 视频生成 $0.081/秒，30 秒约 $2.4。🎁 立即体验 → <a href="https://apihot.ai/r/qx1s3" target="_blank" rel="noopener noreferrer">https://apihot.ai/r/qx1s3</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="190" align="center">
       <a href="https://go.apimart.ai/gh-infinite-canvas" target="_blank" rel="noopener noreferrer"><img src="assets/apimart.png" width="163" alt="APIMart"></a>
     </td>
     <td>
