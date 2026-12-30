@@ -1,6 +1,7 @@
-import { useId, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
-import { FileCode, LoaderCircle, Play, Square, Upload, Workflow as WorkflowIcon, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
+import { FileCode, Image as ImageIcon, LoaderCircle, Play, Square, Upload, Workflow as WorkflowIcon, X } from "lucide-react";
 import type { CanvasDocumentOp, CanvasNodeContentProps, CanvasNodeContext, CanvasNodeDefinition, CanvasNodePanelProps, PluginCanvas, ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
+import { canvasFocusNode } from "@infinite-canvas/plugin-sdk/builtin";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { Label } from "@infinite-canvas/plugin-sdk/ui/label";
@@ -8,15 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@infinite-canvas/plugin-sdk/ui/switch";
 import { Textarea } from "@infinite-canvas/plugin-sdk/ui/textarea";
 import { plugin, subscribe as subscribeTasks, taskFor, track } from "../setup";
-import { fields, parseWorkflow, runWorkflow } from "../workflow";
+import { fields, parseErrorText, parseWorkflow, resolveValues, runErrorText, runWorkflow, type Workflow, type WorkflowField } from "../workflow";
+import { buildResultImageNodes, readWorkflowOutputs, type StoredImage, type WorkflowOutput } from "../output";
 
 const MANUAL = "__manual__";
-const CONNECT_ERROR = "无法连接本机 ComfyUI（127.0.0.1:8188）。请确认服务已启动；如涉及跨域，请让 ComfyUI 允许当前站点来源。";
 
-type Field = ReturnType<typeof fields>[number];
 type TextMap = Record<string, string>;
-type StoredImage = Awaited<ReturnType<CanvasNodeContext["images"]["store"]>>;
-type Rect = { x: number; y: number; width: number; height: number };
 type TextOption = { id: string; label: string };
 
 function readString(value: unknown) {
@@ -30,90 +28,44 @@ function readTextMap(value: unknown): TextMap {
     return result;
 }
 
-function parseErrorText(cause: unknown) {
-    if (cause instanceof SyntaxError) return "JSON 格式有误，请从 ComfyUI 导出 API 格式的工作流。";
-    return cause instanceof Error && cause.message ? cause.message : "请从 ComfyUI 导出 API 格式的工作流 JSON。";
-}
-
-function runErrorText(cause: unknown) {
-    const message = cause instanceof Error ? cause.message.trim() : "";
-    if (!message || cause instanceof TypeError || /failed to fetch|fetch failed|networkerror|load failed|econnrefused|err_connection/i.test(message)) return CONNECT_ERROR;
-    if (cause instanceof SyntaxError) return "ComfyUI 返回了无法识别的响应，请确认本机服务运行正常。";
-    return message;
-}
-
-// 手动运行按最新的上游内容、参数覆盖与绑定计算，不使用面板打开时的旧快照。
-function resolveValues(list: Field[], overrides: TextMap, bindings: TextMap, nodes: ReturnType<CanvasNodeContext["getNodes"]>): TextMap {
-    const values: TextMap = {};
-    for (const field of list) {
-        const binding = bindings[field.id];
-        if (binding) {
-            const node = nodes.find(item => item.id === binding && item.type === "text");
-            if (!node) throw new Error(`字段「${field.label}」绑定的文本节点已断开或删除，请重新连接或选择。`);
-            values[field.id] = node.metadata?.content ?? "";
-        } else {
-            values[field.id] = Object.hasOwn(overrides, field.id) ? overrides[field.id] : String(field.value);
-        }
-    }
-    return values;
-}
-
-function fitImageSize(width: number, height: number) {
-    const w = width > 0 ? width : 340;
-    const h = height > 0 ? height : 240;
-    const scale = Math.min(1, 640 / w, 640 / h);
-    return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
-}
-
-function nextPosition(nodes: Rect[], x: number, y: number, width: number, height: number) {
-    const gap = 24;
-    let top = y;
-    for (let tries = 0; tries < 100; tries++) {
-        const hit = nodes.find(node => x < node.x + node.width + gap && x + width + gap > node.x && top < node.y + node.height + gap && top + height + gap > node.y);
-        if (!hit) break;
-        top = hit.y + hit.height + gap;
-    }
-    return { x, y: top };
-}
-
-async function addImageNodes(canvas: PluginCanvas, nodeId: string, images: StoredImage[], signal: AbortSignal) {
+async function addResultNodes(canvas: PluginCanvas, nodeId: string, images: StoredImage[], signal: AbortSignal) {
     const snapshot = canvas.getSnapshot();
     const origin = snapshot.nodes.find(node => node.id === nodeId && node.type === "comfyui:workflow");
-    if (!origin) return;
-    const occupied: Rect[] = snapshot.nodes.map(node => ({ x: node.position.x, y: node.position.y, width: node.width, height: node.height }));
-    const ids: string[] = [];
-    const ops: CanvasDocumentOp[] = images.map((image, index) => {
-        const id = `image-${crypto.randomUUID()}`;
-        ids.push(id);
-        const size = fitImageSize(image.width, image.height);
-        const position = nextPosition(occupied, origin.position.x + origin.width + 96, origin.position.y, size.width, size.height);
-        occupied.push({ ...position, ...size });
-        return {
-            type: "add_node",
-            node: {
-                id,
-                type: "image",
-                title: images.length > 1 ? `ComfyUI 结果 ${index + 1}` : "ComfyUI 结果",
-                position,
-                ...size,
-                metadata: {
-                    content: image.url,
-                    storageKey: image.storageKey,
-                    status: "success",
-                    naturalWidth: image.width,
-                    naturalHeight: image.height,
-                    bytes: image.bytes,
-                    mimeType: image.mimeType,
-                },
-            },
-        };
-    });
+    if (!origin) return [];
+    const occupied = snapshot.nodes.map(node => ({ x: node.position.x, y: node.position.y, width: node.width, height: node.height }));
+    const originRect = { x: origin.position.x, y: origin.position.y, width: origin.width, height: origin.height };
+    const { nodes, outputs } = buildResultImageNodes(images, originRect, occupied);
+    const ids = nodes.map(node => node.id);
+    const ops: CanvasDocumentOp[] = [
+        ...nodes.map(node => ({ type: "add_node" as const, node })),
+        { type: "update_node", id: origin.id, metadata: { outputs, lastError: "" } },
+    ];
     await canvas.transact(ops, { signal, selection: { nodeIds: ids, connectionId: null } });
+    return ids;
+}
+
+async function persistRunError(canvas: PluginCanvas, nodeId: string, message: string) {
+    try {
+        if (!canvas.getNodes().some(node => node.id === nodeId && node.type === "comfyui:workflow")) return;
+        await canvas.transact([{ type: "update_node", id: nodeId, metadata: { lastError: message } }], { signal: canvas.signal });
+    } catch (cause) {
+        if (!canvas.signal.aborted) console.error("[comfyui] save error state", cause);
+    }
+}
+
+async function focusResult(canvas: PluginCanvas, nodeId: string) {
+    try {
+        await plugin.commands.execute(canvasFocusNode, { nodeId }, { scope: canvas.scope });
+    } catch (cause) {
+        const code = cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;
+        if (canvas.signal.aborted || ["PLUGIN_INACTIVE", "PLUGIN_SCOPE_CLOSED", "PLUGIN_PROJECT_CHANGED", "PLUGIN_NOT_FOUND"].includes(String(code))) return;
+        console.error("[comfyui] focus result", cause);
+    }
 }
 
 type FieldRowProps = {
     ctx: CanvasNodeContext;
-    field: Field;
+    field: WorkflowField;
     running: boolean;
     override: string | undefined;
     binding: string | undefined;
@@ -149,7 +101,7 @@ function FieldRow({ ctx, field, running, override, binding, upstreamOptions, bou
     } else if (typeof field.value === "number") {
         editor = <Input id={inputId} type="number" step="any" value={value} placeholder={String(field.value)} disabled={running} onChange={event => onOverride(event.target.value)} />;
     } else {
-        editor = <Textarea id={inputId} rows={2} value={value} placeholder={String(field.value)} disabled={running} className="min-h-9 resize-y" onChange={event => onOverride(event.target.value)} />;
+        editor = <Textarea id={inputId} rows={2} value={value} placeholder={String(field.value)} disabled={running} className="min-h-9 resize-none" style={{ resize: "vertical" }} onChange={event => onOverride(event.target.value)} />;
     }
     return <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-3">
@@ -160,7 +112,7 @@ function FieldRow({ ctx, field, running, override, binding, upstreamOptions, bou
                 <SelectTrigger size="sm" className="w-48 shrink-0" aria-label={`${field.label} 输入来源`} title={binding}>
                     <SelectValue placeholder="手动填写" />
                 </SelectTrigger>
-                <SelectContent className="max-w-[min(460px,80vw)]">
+                <SelectContent style={{ maxWidth: "min(460px, 80vw)" }}>
                     <SelectItem value={MANUAL}>手动填写</SelectItem>
                     {options.map(option => <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>)}
                 </SelectContent>
@@ -182,13 +134,28 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const fileRef = useRef<HTMLInputElement>(null);
+    const latestContext = useRef(ctx);
+    latestContext.current = ctx;
+
+    // 面板比内置面板高，打开时让宿主按节点和面板实际尺寸定位，避免底部操作区被画布底栏遮住。
+    useEffect(() => {
+        const controller = new AbortController();
+        const frame = requestAnimationFrame(() => {
+            const current = latestContext.current;
+            void current.commands.execute(canvasFocusNode, { nodeId: current.node.id }, { scope: current.scope, signal: controller.signal }).catch(() => {});
+        });
+        return () => {
+            cancelAnimationFrame(frame);
+            controller.abort();
+        };
+    }, [ctx.node.id]);
 
     const parsed = useMemo(() => {
-        if (!workflowText.trim()) return { list: [] as Field[], error: "" };
+        if (!workflowText.trim()) return { list: [] as WorkflowField[], error: "" };
         try {
             return { list: fields(parseWorkflow(workflowText)), error: "" };
         } catch (cause) {
-            return { list: [] as Field[], error: parseErrorText(cause) };
+            return { list: [] as WorkflowField[], error: parseErrorText(cause) };
         }
     }, [workflowText]);
 
@@ -207,7 +174,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         });
     }, [snapshot.nodes, snapshot.connections, ctx.node.id]);
 
-    const save = (patch: { workflowText?: string; overrides?: TextMap; bindings?: TextMap }) => {
+    const save = (patch: { workflowText?: string; overrides?: TextMap; bindings?: TextMap; lastError?: string }) => {
         void ctx.updateMetadata(patch).catch((cause) => {
             if (ctx.scope.signal.aborted) return;
             console.error("[comfyui] save metadata", cause);
@@ -232,7 +199,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
                 return;
             }
             try {
-                await ctx.updateMetadata({ workflowText: text, overrides: {}, bindings: {} });
+                await ctx.updateMetadata({ workflowText: text, overrides: {}, bindings: {}, outputs: [], lastError: "" });
                 if (!ctx.scope.signal.aborted) setNotice("已导入工作流。");
             } catch (cause) {
                 if (!ctx.scope.signal.aborted) {
@@ -254,7 +221,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         const next = { ...overrides, [fieldId]: value };
         setError("");
         setNotice("");
-        save({ overrides: next });
+        save({ overrides: next, lastError: "" });
     }
 
     function changeBinding(fieldId: string, value: string) {
@@ -263,7 +230,7 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         else next[fieldId] = value;
         setError("");
         setNotice("");
-        save({ bindings: next });
+        save({ bindings: next, lastError: "" });
     }
 
     async function run() {
@@ -273,8 +240,9 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         const canvas = plugin.canvas();
         const latest = canvas.getSnapshot().nodes.find(item => item.id === ctx.node.id && item.type === ctx.node.type);
         if (!latest || canvas.projectId !== ctx.scope.projectId) return;
-        let workflow: ReturnType<typeof parseWorkflow>;
-        let list: Field[];
+        if (readString(latest.metadata?.lastError)) save({ lastError: "" });
+        let workflow: Workflow;
+        let list: WorkflowField[];
         try {
             workflow = parseWorkflow(readString(latest.metadata?.workflowText));
             list = fields(workflow);
@@ -301,12 +269,15 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
                 stored.push(await plugin.images.store(blob, signal));
             }
             signal.throwIfAborted();
-            await addImageNodes(canvas, ctx.node.id, stored, signal);
+            const ids = await addResultNodes(canvas, ctx.node.id, stored, signal);
+            if (ids.length) void focusResult(canvas, ctx.node.id);
             if (!ctx.scope.signal.aborted) setNotice(`已添加 ${stored.length} 张图片到画布。`);
         } catch (cause) {
             if (!signal.aborted) {
                 console.error("[comfyui] run", cause);
-                setError(runErrorText(cause));
+                const message = runErrorText(cause);
+                if (!ctx.scope.signal.aborted) setError(message);
+                void persistRunError(canvas, ctx.node.id, message);
             } else if (controller.signal.aborted && !ctx.scope.signal.aborted) {
                 setNotice("已停止等待。");
             }
@@ -315,7 +286,9 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
         }
     }
 
-    const status = error || (running ? "正在等待 ComfyUI 执行…" : notice || (parsed.error ? "工作流无法读取，请重新导入。" : workflowText.trim() ? `共 ${parsed.list.length} 个可调参数` : "请先导入 ComfyUI 导出的 API 格式 JSON"));
+    const storedError = readString(node.metadata?.lastError);
+    const shownError = error || (running ? "" : storedError);
+    const status = shownError || (running ? "正在等待 ComfyUI 执行…（每 5 秒查询一次）" : notice || (parsed.error ? "工作流无法读取，请重新导入。" : workflowText.trim() ? `共 ${parsed.list.length} 个可调参数` : "请先导入 ComfyUI 导出的 API 格式 JSON"));
 
     return <div
         data-canvas-no-zoom
@@ -342,10 +315,17 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
                 </Button>
             </div>
         </div>
-        {!workflowText.trim() ? <div className="mt-3 flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center" style={{ borderColor: ctx.theme.node.stroke, color: ctx.theme.node.muted }}>
-            <FileCode size={24} aria-hidden />
-            <p className="text-sm">导入 ComfyUI 导出的 API 格式 JSON，然后填写参数或绑定上游文本节点运行。</p>
-        </div> : parsed.error ? <p role="alert" className="mt-3 text-sm text-destructive">{parsed.error}</p> : parsed.list.length ? <div className="mt-3 max-h-[min(52vh,460px)] space-y-3 overflow-y-auto pr-1">
+        {!workflowText.trim() ? <div className="mt-3 rounded-xl border border-dashed px-4 py-4" style={{ borderColor: ctx.theme.node.stroke, color: ctx.theme.node.muted }}>
+            <div className="flex items-center gap-2 text-sm font-medium" style={{ color: ctx.theme.node.text }}>
+                <FileCode size={18} aria-hidden />
+                <span>如何运行 ComfyUI 工作流</span>
+            </div>
+            <ol className="text-xs" style={{ listStyle: "decimal", paddingLeft: 18, marginTop: 8, lineHeight: 1.6 }}>
+                <li>本机启动 ComfyUI（默认 127.0.0.1:8188），并加上 <code style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>--enable-cors-header {typeof location !== "undefined" ? location.origin : "<画布来源>"}</code> 允许当前页面跨域访问。</li>
+                <li>在 ComfyUI 里跑通一次，确认有 SaveImage 输出，然后导出「API 格式」JSON（Save (API Format)）。</li>
+                <li>点击右上角「导入 API JSON」，调整参数或绑定上游文本节点后点击「运行」。结果会显示在节点里并添加到画布。</li>
+            </ol>
+        </div> : parsed.error ? <p role="alert" className="mt-3 text-sm text-destructive">{parsed.error}</p> : parsed.list.length ? <div className="mt-3 space-y-3 overflow-y-auto pr-1" style={{ maxHeight: "min(22vh, 240px)" }}>
             {parsed.list.map(field => {
                 const binding = bindings[field.id];
                 const boundNode = binding ? nodeById.get(binding) : undefined;
@@ -368,8 +348,8 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
             })}
         </div> : <p className="mt-3 text-sm" style={{ color: ctx.theme.node.muted }}>此工作流没有可调参数，可直接运行。</p>}
         <div className="mt-3 flex items-center justify-between gap-3">
-            <span role={error ? "alert" : "status"} className={`min-w-0 flex-1 break-words text-xs ${error ? "text-destructive" : ""}`} style={error ? undefined : { color: ctx.theme.node.muted }}>
-                {running && <LoaderCircle className="mr-1 inline size-3.5 animate-spin" aria-hidden />}
+            <span role={shownError ? "alert" : "status"} className={`min-w-0 flex-1 break-words text-xs ${shownError ? "text-destructive" : ""}`} style={shownError ? undefined : { color: ctx.theme.node.muted }}>
+                {running && <LoaderCircle className="inline size-3.5 animate-spin" aria-hidden style={{ marginRight: 4 }} />}
                 {status}
             </span>
             <Button type="button" variant="ghost" size="sm" className="shrink-0" disabled={!running && (!workflowText.trim() || importing || Boolean(parsed.error))} aria-label={running ? "停止等待" : "运行工作流"} onClick={() => running ? taskFor(taskKey)?.abort() : void run()}>
@@ -380,17 +360,68 @@ function WorkflowPanel({ ctx, onClose }: CanvasNodePanelProps) {
     </div>;
 }
 
+function OutputPreview({ ctx, output, count, error }: { ctx: CanvasNodeContext; output: WorkflowOutput; count: number; error: string }) {
+    const [src, setSrc] = useState<string>();
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        setSrc(undefined);
+        setFailed(false);
+        if (!output.storageKey && !output.content) return;
+        const controller = new AbortController();
+        const signal = AbortSignal.any([ctx.scope.signal, controller.signal]);
+        let objectUrl: string | undefined;
+        void ctx.images.read(output.storageKey, output.content || undefined, signal).then(blob => {
+            if (signal.aborted) return;
+            objectUrl = URL.createObjectURL(blob);
+            setSrc(objectUrl);
+        }).catch(cause => {
+            if (signal.aborted) return;
+            console.error("[comfyui] preview", cause);
+            setFailed(true);
+        });
+        return () => {
+            controller.abort();
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+    }, [ctx.images, ctx.scope.signal, output.storageKey, output.content]);
+    if (failed) return <div className="flex h-full w-full flex-col items-center justify-center gap-2" style={{ color: ctx.theme.node.muted }}>
+        <ImageIcon size={24} aria-hidden />
+        <span className="text-xs">结果暂时无法预览</span>
+    </div>;
+    if (!src) return <div className="flex h-full w-full flex-col items-center justify-center gap-2" style={{ color: ctx.theme.node.muted }}>
+        <LoaderCircle className="size-5 animate-spin" aria-hidden />
+        <span className="text-xs">正在加载结果…</span>
+    </div>;
+    return <div style={{ position: "relative", width: "100%", height: "100%" }}>
+        <img src={src} alt="ComfyUI 输出预览" draggable={false} style={{ display: "block", width: "100%", height: "100%", objectFit: "contain", pointerEvents: "none" }} />
+        {error && <p role="alert" className="text-xs text-destructive" title={error} style={{ position: "absolute", left: 8, right: 8, top: 8, padding: "3px 8px", borderRadius: 8, background: ctx.theme.toolbar.panel, border: `1px solid ${ctx.theme.toolbar.border}`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }}>{error}</p>}
+        {count > 1 && <span className="text-xs" style={{ position: "absolute", right: 8, bottom: 8, padding: "2px 8px", borderRadius: 999, background: ctx.theme.toolbar.panel, border: `1px solid ${ctx.theme.toolbar.border}`, color: ctx.theme.node.text }}>共 {count} 张</span>}
+    </div>;
+}
+
 function WorkflowContent({ ctx }: CanvasNodeContentProps) {
     const key = JSON.stringify([ctx.scope.projectId, ctx.node.id]);
     const running = useSyncExternalStore(subscribeTasks, () => Boolean(taskFor(key)));
     const imported = Boolean(readString(ctx.node.metadata?.workflowText).trim());
     const bound = Object.keys(readTextMap(ctx.node.metadata?.bindings)).length;
+    const outputs = useMemo(() => readWorkflowOutputs(ctx.node.metadata), [ctx.node.metadata]);
+    const lastError = readString(ctx.node.metadata?.lastError);
+    if (running) return <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center" style={{ color: ctx.theme.node.text }}>
+        <LoaderCircle className="size-6 animate-spin" aria-hidden style={{ color: ctx.theme.node.activeStroke }} />
+        <p className="text-sm font-medium">ComfyUI 运行中</p>
+        <p className="text-xs" style={{ color: ctx.theme.node.muted }}>完成后结果会显示在这里并添加到画布</p>
+    </div>;
+    if (outputs.length) return <div className="h-full w-full overflow-hidden" style={{ color: ctx.theme.node.text }}>
+        <OutputPreview ctx={ctx} output={outputs[0]} count={outputs.length} error={lastError} />
+    </div>;
     return <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center" style={{ color: ctx.theme.node.text }}>
         <WorkflowIcon size={26} aria-hidden style={{ color: ctx.theme.node.muted }} />
-        <p className="text-sm font-medium">{running ? "ComfyUI 运行中" : "ComfyUI 工作流"}</p>
-        <p className="text-xs" style={{ color: ctx.theme.node.muted }}>
-            {imported ? `已导入工作流${bound ? ` · ${bound} 个字段取自上游` : ""} · 点击配置并运行` : "点击导入 API JSON"}
-        </p>
+        <p className="text-sm font-medium">ComfyUI 工作流</p>
+        {lastError
+            ? <p role="alert" className="text-xs text-destructive" style={{ maxWidth: 260, overflowWrap: "anywhere" }}>{lastError}</p>
+            : <p className="text-xs" style={{ color: ctx.theme.node.muted }}>
+                {imported ? `已导入工作流${bound ? ` · ${bound} 个字段取自上游` : ""} · 点击配置并运行` : "点击节点导入 API JSON 后运行"}
+            </p>}
     </div>;
 }
 
@@ -400,7 +431,7 @@ export const workflow: CanvasNodeDefinition = {
     icon: <WorkflowIcon size={16} />,
     description: "导入 ComfyUI API JSON，在本机运行并输出图片",
     defaultSize: { width: 300, height: 170 },
-    defaultMetadata: { workflowText: "", overrides: {}, bindings: {} },
+    defaultMetadata: { workflowText: "", overrides: {}, bindings: {}, outputs: [], lastError: "" },
     autoOpenPanel: true,
     Content: WorkflowContent,
     Panel: WorkflowPanel,

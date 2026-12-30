@@ -26,7 +26,7 @@ jobs:
           for dir in packages/{shared,plugin-sdk}; do
             pnpm --dir "$dir" pack --pack-destination "$GITHUB_WORKSPACE/artifacts"
           done
-          for dir in plugins/{multi-format-renderer,panorama,themes,api-stats,director-desk,webdav-sync}; do
+          for dir in plugins/{multi-format-renderer,panorama,themes,api-stats,director-desk,webdav-sync,comfyui}; do
             pnpm --dir "$dir" run build
             pnpm --dir "$dir" pack --pack-destination "$GITHUB_WORKSPACE/artifacts"
           done
@@ -48,7 +48,7 @@ jobs:
             [ $? -eq 2 ] || exit 1
             mkdir plugin-source
           fi
-          node scripts/publish-plugin-index.mjs artifacts plugin-source plugins/{multi-format-renderer,panorama,themes,api-stats,director-desk,webdav-sync}
+          node scripts/publish-plugin-index.mjs artifacts plugin-source plugins/{multi-format-renderer,panorama,themes,api-stats,director-desk,webdav-sync,comfyui}
           cd plugin-source
           rm -rf .git
           git init -q -b plugins-dist-v1

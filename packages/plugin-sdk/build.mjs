@@ -1,9 +1,21 @@
 import { build, context } from "esbuild";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import * as radix from "radix-ui";
+
+async function renameWithRetry(source, destination) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+        try { await rename(source, destination); return; }
+        catch (error) {
+            // Windows 上开发服务器或杀毒软件短暂占用文件时重命名会返回 EPERM/EACCES/EBUSY。
+            if (!["EPERM", "EACCES", "EBUSY", "EEXIST", "ENOTEMPTY"].includes(error.code) || attempt === 7) throw error;
+            await delay(50 * (attempt + 1));
+        }
+    }
+}
 
 /**
  * 客户端使用原生 ESM 分片；随包的样式与资源及开发目录都只发布本次实际产物。
@@ -63,27 +75,35 @@ export async function buildPlugin(metaUrl, overrides = {}) {
                 const contents = await Promise.all(resources.map(async file => [file, await readFile(join(root, file))]));
                 for (const [file, bytes] of contents) digest.update(file).update(createHash("sha256").update(bytes).digest());
                 const generation = digest.digest("hex");
-                await mkdir(target, { recursive: true });
-                const staging = await mkdtemp(join(target, ".build-"));
-                try {
-                    for (const [file, bytes] of contents) {
-                        const dest = join(staging, file);
-                        await mkdir(dirname(dest), { recursive: true });
-                        await writeFile(dest, bytes);
-                    }
-                    try { await rename(staging, join(target, generation)); }
-                    catch (error) { if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error; }
-                } finally {
-                    await rm(staging, { recursive: true, force: true });
+                const destination = join(target, generation);
+                await mkdir(destination, { recursive: true });
+                // 逐文件写入内容寻址目录：Vite 监视 public 目录时 Windows 无法重命名整个新目录。
+                for (const [file, bytes] of contents) {
+                    const dest = join(destination, file);
+                    await mkdir(dirname(dest), { recursive: true });
+                    const current = await readFile(dest).catch(() => null);
+                    if (current && Buffer.compare(current, bytes) === 0) continue;
+                    const temp = `${dest}.${randomUUID()}.tmp`;
+                    await writeFile(temp, bytes);
+                    try { await renameWithRetry(temp, dest); }
+                    catch (error) { await rm(temp, { force: true }); throw error; }
                 }
                 const pointer = join(target, "development.json");
-                const old = await readFile(pointer, "utf8").then(JSON.parse, error => { if (error.code !== "ENOENT") throw error; });
-                const temp = join(target, randomUUID() + ".json");
-                await writeFile(temp, JSON.stringify({ package: currentPackage, clientFiles: { ...index, generation } }));
-                await rename(temp, pointer);
+                const serialized = JSON.stringify({ package: currentPackage, clientFiles: { ...index, generation } });
+                const oldText = await readFile(pointer, "utf8").catch(error => { if (error.code !== "ENOENT") throw error; return undefined; });
+                if (oldText !== serialized) {
+                    const temp = join(target, randomUUID() + ".json");
+                    await writeFile(temp, serialized);
+                    try { await renameWithRetry(temp, pointer); }
+                    catch (error) { await rm(temp, { force: true }); throw error; }
+                }
                 // 保留上一代，已打开的旧实例仍要懒加载它的分片。
+                const old = oldText ? JSON.parse(oldText) : undefined;
                 const keep = new Set([generation, old?.clientFiles.generation]);
-                for (const name of await readdir(target)) if (/^[a-f0-9]{64}$/.test(name) && !keep.has(name)) await rm(join(target, name), { recursive: true, force: true });
+                for (const name of await readdir(target)) {
+                    if (!/^[a-f0-9]{64}$/.test(name) || keep.has(name)) continue;
+                    await rm(join(target, name), { recursive: true, force: true }).catch(error => { if (!["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error; });
+                }
             });
         },
     };

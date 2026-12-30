@@ -1,5 +1,5 @@
 {
   "name": "ComfyUI 工作流",
-  "description": "导入 ComfyUI API JSON，在本机运行工作流并将结果添加为画布图片节点。",
+  "description": "导入 ComfyUI API JSON，在本机运行工作流，把结果添加到画布并在节点内预览和输出。",
   "author": "Infinite Canvas"
 }
