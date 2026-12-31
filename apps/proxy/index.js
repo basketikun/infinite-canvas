@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
@@ -6,7 +8,6 @@ import { Readable } from "node:stream";
 const pkg = createRequire(import.meta.url)("./package.json");
 
 const CORS_HEADERS = {
-    "access-control-allow-origin": "*",
     "access-control-allow-methods": "*",
     "access-control-allow-headers": "*",
     "access-control-expose-headers": "*",
@@ -16,7 +17,7 @@ const CORS_HEADERS = {
 /** Headers that describe the hop to this proxy rather than the upstream request. */
 const SKIP_REQUEST_HEADERS = new Set(["host", "connection", "content-length", "accept-encoding", "origin", "referer", "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site"]);
 /** fetch() already decoded and re-framed the body, so the upstream framing headers no longer apply. */
-const SKIP_RESPONSE_HEADERS = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive"]);
+const SKIP_RESPONSE_HEADERS = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive", "cache-control"]);
 
 function readArg(args, name, fallback) {
     const index = args.indexOf(`--${name}`);
@@ -102,13 +103,25 @@ async function forward(req, res, target, scoped) {
     return upstream.status;
 }
 
-export function createProxyServer() {
+export function createProxyServer(origin) {
+    let parsed;
+    try { parsed = new URL(origin); } catch { /* Report invalid origins below. */ }
+    if (!parsed || !["http:", "https:"].includes(parsed.protocol) || parsed.origin !== origin) {
+        throw new Error("请从画布「配置 → 本地代理」复制启动命令，指定网页来源，例如 --origin http://localhost:5173");
+    }
     return createServer((req, res) => {
+        res.setHeader("Cache-Control", "no-store");
+        if (req.headers.origin !== origin) {
+            res.writeHead(403);
+            res.end();
+            return;
+        }
+        res.setHeader("Access-Control-Allow-Origin", origin);
         const scoped = req.url?.startsWith("/_sync/");
         if (scoped) res.setHeader("x-canvas-sync-proxy", "1");
         if (req.method === "OPTIONS" && (!scoped || req.headers["access-control-request-method"])) {
             const requested = req.headers["access-control-request-headers"];
-            res.writeHead(204, scoped && requested ? { ...CORS_HEADERS, "access-control-allow-headers": requested, vary: "Access-Control-Request-Headers" } : CORS_HEADERS);
+            res.writeHead(204, requested ? { ...CORS_HEADERS, "access-control-allow-headers": requested, vary: "Origin, Access-Control-Request-Headers" } : CORS_HEADERS);
             res.end();
             return;
         }
@@ -134,18 +147,20 @@ export function createProxyServer() {
     });
 }
 
-const args = process.argv.slice(2);
-if (args.includes("--help") || args.includes("-h")) {
-    console.log(`${pkg.name} v${pkg.version}\n\nUsage: npx ${pkg.name}@latest [--port 23210] [--host 127.0.0.1]\n\nForwards http://<host>:<port>/<full-target-url> to <full-target-url> with permissive CORS headers.`);
-    process.exit(0);
+if (process.argv[1] && process.argv[1] !== "-" && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const args = process.argv.slice(2);
+    if (args.includes("--help") || args.includes("-h")) {
+        console.log(`${pkg.name} v${pkg.version}\n\nUsage: npx ${pkg.name}@latest --origin <web-origin> [--port 23210] [--host 127.0.0.1]`);
+        process.exit(0);
+    }
+
+    const port = Number(readArg(args, "port", process.env.PORT || 23210));
+    const host = readArg(args, "host", process.env.HOST || "127.0.0.1");
+
+    const server = createProxyServer(readArg(args, "origin", ""));
+    server.listen(port, host, () => {
+        const address = `http://${host}:${server.address().port}`;
+        console.log(`${pkg.name} v${pkg.version} listening on ${address}`);
+        console.log(`Fill this address into Infinite Canvas → 配置 → 本地代理: ${address}`);
+    });
 }
-
-const port = Number(readArg(args, "port", process.env.PORT || 23210));
-const host = readArg(args, "host", process.env.HOST || "127.0.0.1");
-
-const server = createProxyServer();
-server.listen(port, host, () => {
-    const address = `http://${host}:${server.address().port}`;
-    console.log(`${pkg.name} v${pkg.version} listening on ${address}`);
-    console.log(`Fill this address into Infinite Canvas → 配置 → 本地代理: ${address}`);
-});

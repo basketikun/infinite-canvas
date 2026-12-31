@@ -7,8 +7,10 @@ Infinite Canvas 的本地转发代理。浏览器直连第三方 AI 接口时经
 ## 使用
 
 ```bash
-npx @basketikun/canvas-proxy@latest
+npx @basketikun/canvas-proxy@latest --origin http://localhost:5173
 ```
+
+请从「配置 → 本地代理」复制完整命令。手动启动时，将示例中的 `--origin` 替换为可信画布网页的来源（协议、主机和非默认端口，不含路径或末尾斜杠）。切换站点后需重新启动代理。
 
 默认监听 `http://127.0.0.1:23210`。把这个地址填进 Infinite Canvas 的「配置 → 本地代理」，并打开开关即可。
 
@@ -17,7 +19,7 @@ npx @basketikun/canvas-proxy@latest
 可选参数：
 
 ```bash
-npx @basketikun/canvas-proxy@latest --port 23210 --host 127.0.0.1
+npx @basketikun/canvas-proxy@latest --origin http://localhost:5173 --port 23210 --host 127.0.0.1
 ```
 
 也支持 `PORT` / `HOST` 环境变量。
@@ -31,9 +33,9 @@ http://127.0.0.1:23210/https://api.openai.com/v1/models
         └─── 代理地址 ──┘└──────── 目标地址 ────────┘
 ```
 
-请求方法、请求头（除 `host` 等逐跳头外）、请求体原样转发；响应状态码、响应头和响应体原样返回，并补上宽松的 CORS 头。SSE 流式响应按块透传，不做缓冲。
+普通转发、同步和预检都要求请求的 `Origin` 与启动时指定的来源完全一致。缺失或不匹配时返回 403，不访问上游。SSE 流式响应按块透传，不做缓冲。
 
-访问根路径 `/` 会返回代理版本信息，可用于连通性检测，不会记入转发日志。
+画布的连接测试从已授权来源访问根路径 `/` 获取版本信息，不记入转发日志。直接在地址栏打开代理地址通常缺少 `Origin`，会返回 403。
 
 同步使用独立路径 `/_sync/<encodeURIComponent(完整目标地址)>`。代理只解开外层编码，保留文件名中的百分号和目标地址内已编码的路径段。同步请求可以携带远端所需的认证头；本机 Cookie、工作区口令和代理认证头会被移除，上游的 `Set-Cookie` 也不会返回。远端要求跳转时同步停止，请在连接设置中填写最终服务地址。
 
