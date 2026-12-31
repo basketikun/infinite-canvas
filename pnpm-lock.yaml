@@ -735,6 +735,24 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  plugins/comfyui:
+    devDependencies:
+      '@infinite-canvas/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@types/react':
+        specifier: ^19.1.12
+        version: 19.3.0
+      lucide-react:
+        specifier: ^1.59.0
+        version: 1.59.0(@types/react@19.3.0)(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
   plugins/director-desk:
     dependencies:
       react-is:

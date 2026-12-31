@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "pnpm --filter @basketikun/infinite-canvas dev",
     "dev:docs": "pnpm --dir apps/docs dev",
-    "build:node-plugins": "pnpm --filter './plugins/{multi-format-renderer,panorama}' run build",
+    "build:node-plugins": "pnpm --filter \"./plugins/{multi-format-renderer,panorama,comfyui}\" run build",
     "build:cli": "pnpm --filter @basketikun/infinite-canvas build",
     "test": "pnpm -r --if-present test",
     "lint:plugins": "eslint \"plugins/*/src/**/*.{ts,tsx}\"",
