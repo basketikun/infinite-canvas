@@ -130,6 +130,14 @@
   </tr>
   <tr>
     <td width="190" align="center">
+      <a href="https://a6api.ai/?auth=register&amp;aff=HDh2" target="_blank" rel="noopener noreferrer"><img src="assets/a6api.jpg" width="163" alt="A6 Token交易所"></a>
+    </td>
+    <td>
+      <strong><a href="https://a6api.ai/?auth=register&amp;aff=HDh2" target="_blank" rel="noopener noreferrer">A6 Token交易所</a>｜AI Token 交易平台 · Token界拼多多</strong> 🛒 万家竞价，一站比价，GPT 倍率低至 0.01，智能路由自动挑又快又省的渠道，一个 Key 用全网模型。🛡 保真渠道，假一赔十，严查掺水、假冒和 Token 虚标，价格低，品质不打折。🎁 每天免费 1000 万 Token，每天自动刷新，天天能用；每邀请 1 位好友注册，再送 1000 万，永不过期！👉 <a href="https://a6api.ai/?auth=register&amp;aff=HDh2" target="_blank" rel="noopener noreferrer">立即体验</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="190" align="center">
       <a href="https://api.klong.lat" target="_blank" rel="noopener noreferrer"><img src="assets/klong.png" width="80" alt="Klong"></a>
     </td>
     <td>

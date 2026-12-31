@@ -19,6 +19,7 @@ export const channelSponsors: ChannelSponsor[] = [
     { id: "compshare", name: "优云智算", description: "H3 视频生成 API", baseUrl: "https://api.modelverse.cn", website: "https://www.compshare.cn/video-studio?ytag=GPU_YY_YX_git_infinite-canvas", logo: "/sponsors/compshare.svg" },
     { id: "khala", name: "卡拉 Khala", description: "GPT-Image 0.015 元/张的多模型 API", baseUrl: "https://api.khala.online", website: "https://khala.online/", logo: "/sponsors/khala.png" },
     { id: "packycode", name: "PackyCode", description: "稳定高效的 API 中转服务", baseUrl: "https://www.packyapi.com", website: "https://www.packyapi.com/register?aff=34VV", logo: "/sponsors/packycode.png" },
+    { id: "a6api", name: "A6 Token交易所", description: "GPT 倍率低至 0.01 的 AI Token 交易平台", baseUrl: "https://a6api.cc", website: "https://a6api.ai/?auth=register&aff=HDh2", logo: "/sponsors/a6api.jpg" },
     { id: "klong", name: "Klong", description: "AI API 中转服务", baseUrl: "https://api.klong.lat", website: "https://api.klong.lat", logo: "/sponsors/klong.png" },
     { id: "heyroute", name: "HeyRoute", description: "全能多模态 API 服务商", baseUrl: "https://heyroute.ai", website: "https://heyroute.ai/basketikun", logo: "/sponsors/heyroute.svg" },
 ];
